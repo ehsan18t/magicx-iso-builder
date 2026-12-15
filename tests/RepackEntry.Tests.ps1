@@ -10,8 +10,12 @@ BeforeAll {
         $command = '$ErrorActionPreference = "Stop"; ' +
             "Set-Location -LiteralPath '$cwd'; & '$entry' -Config 'config.json' $Flags 6>&1; exit " + '$LASTEXITCODE'
         $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+        # Windows PowerShell turns child stderr into an ErrorRecord. Capture it
+        # here and assert the exit code and message, even when the caller uses Stop.
+        $ErrorActionPreference = 'Continue'
         $output = & $script:Shell -NoProfile -NoLogo -NonInteractive -EncodedCommand $encoded 2>&1
-        return [pscustomobject]@{ Code = $LASTEXITCODE; Text = ($output | Out-String) }
+        $code = $LASTEXITCODE
+        return [pscustomobject]@{ Code = $code; Text = ($output | Out-String) }
     }
 
     function Save-RepackFixture {
