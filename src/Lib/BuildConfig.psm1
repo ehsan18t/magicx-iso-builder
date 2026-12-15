@@ -175,6 +175,7 @@ function Resolve-BuildConfigPath {
         @{ Section = 'updates'; Key = 'directory' }
         @{ Section = 'catalog'; Key = 'directory' }
         @{ Section = 'build'; Key = 'workDirectory' }
+        @{ Section = 'build'; Key = 'adkPath' }
     )
 
     foreach ($t in $targets) {
@@ -256,13 +257,13 @@ function Assert-FreeSpace {
         [Parameter(Mandatory)] [double] $RequiredGb
     )
 
-    $qualifier = Split-Path -Qualifier ([System.IO.Path]::GetFullPath($Path))
-    $drive = New-Object System.IO.DriveInfo($qualifier)
-    $availableGb = [Math]::Round($drive.AvailableFreeSpace / 1GB, 1)
+    $qualifier = [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($Path))
+    $drive = [IO.DriveInfo]::new($qualifier)
+    $availableGb = $drive.AvailableFreeSpace / 1GB
 
     if ($availableGb -lt $RequiredGb) {
         throw ("Not enough free space on $qualifier for the build: needs $RequiredGb GB, " +
-            "$availableGb GB available. Free up space or point build.workDirectory at another drive.")
+            "$([Math]::Round($availableGb, 1)) GB available. Free up space or point build.workDirectory at another drive.")
     }
 }
 

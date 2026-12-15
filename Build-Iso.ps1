@@ -1,247 +1,130 @@
 <#
 .SYNOPSIS
-    Builds a debloated, updated, size-reduced Windows 11 ISO from an official one.
-
-.DESCRIPTION
-    Everything is driven by a JSON config and a JSON catalog. No Windows build number,
-    edition name, KB or package name appears in this code: the builder inspects the image
-    it is given and the catalog decides what applies to it.
-
-    Preflight runs before anything is mounted. A typo in the config, a missing profile, a
-    protected service in the catalog or a full disk costs a second here rather than forty
-    minutes and a wedged mount point.
+    Preview MagicX settings or build a verified, unchanged repack of stock Windows media.
 
 .PARAMETER Config
-    Path to the build config. Relative paths inside it resolve against its own directory.
+    Build config. Resolve relative paths against the actual config file.
 
 .PARAMETER PreflightOnly
-    Validate everything and stop without touching an image. Safe to run any time.
+    Read and validate settings without creating directories, mounting media or changing the host.
+    Combine with RepackOnly to check the source hash, destination, space and ADK.
 
-.PARAMETER NoResume
-    Re-run every stage even if its inputs are unchanged.
-
-.EXAMPLE
-    .\Build-Iso.ps1 -Config .\config.json -PreflightOnly
-
-.EXAMPLE
-    .\Build-Iso.ps1 -Config .\config.json
+.PARAMETER RepackOnly
+    Explicit verification baseline: keep all editions and original media files. Does not
+    apply servicing, catalog changes, unattended setup, or resume from existing work.
 #>
 #Requires -Version 5.1
-#Requires -RunAsAdministrator
 
 [CmdletBinding()]
 param(
     [string] $Config = (Join-Path $PSScriptRoot 'config.json'),
     [switch] $PreflightOnly,
-    [switch] $NoResume
+    [switch] $RepackOnly
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$RepoRoot = $PSScriptRoot
-$LibRoot = Join-Path $RepoRoot 'src\Lib'
-$StageRoot = Join-Path $RepoRoot 'src\Stages'
-
-foreach ($module in @(
-        'Json', 'StageRunner', 'Report', 'Catalog', 'BuildConfig', 'Dism',
-        'OfflineHive', 'RegistryApplier', 'ImageContent', 'UpdatePackage',
-        'EditionPlan', 'Unattend', 'PostInstall'
-    )) {
-    Import-Module (Join-Path $LibRoot "$module.psm1") -Force -DisableNameChecking
+$lib = Join-Path $PSScriptRoot 'src\Lib'
+foreach ($module in 'BuildConfig', 'Catalog') {
+    Import-Module (Join-Path $lib "$module.psm1") -DisableNameChecking
 }
-foreach ($module in @('ImageStages', 'UpdateStages', 'CatalogStages', 'MediaStages')) {
-    Import-Module (Join-Path $StageRoot "$module.psm1") -Force -DisableNameChecking
-}
-
-function Write-Banner {
-    param([string] $Text)
-    Write-Host ''
-    Write-Host "=== $Text " -NoNewline
-    Write-Host ('=' * [Math]::Max(0, 62 - $Text.Length))
-}
-
-# --- Preflight ----------------------------------------------------------------
-# Deliberately outside the stage pipeline: it must run every time, and it must run
-# before anything is mounted.
-Write-Banner 'Preflight'
-
 if (-not (Test-Path -LiteralPath $Config -PathType Leaf)) {
-    throw "Build config not found: $Config. Copy config.example.json to config.json and edit it."
+    throw "Build config not found: $Config."
 }
 
-$configDirectory = Split-Path -Parent ([System.IO.Path]::GetFullPath($Config))
-$settings = Import-BuildConfig -Path $Config -SchemaPath (Join-Path $RepoRoot 'schema\config.schema.json')
-$settings = Resolve-BuildConfigPath -Config $settings -BaseDirectory $configDirectory
-Write-Host "  config        $Config"
+$configFile = Get-Item -LiteralPath $Config
+$settings = Import-BuildConfig -Path $configFile.FullName -SchemaPath (Join-Path $PSScriptRoot 'schema\config.schema.json')
+$settings = Resolve-BuildConfigPath -Config $settings -BaseDirectory $configFile.DirectoryName
 
-$sourceIso = [string]$settings['source']['isoPath']
-if (-not (Test-Path -LiteralPath $sourceIso -PathType Leaf)) {
-    throw "Source ISO not found: $sourceIso"
-}
-Write-Host "  source ISO    $sourceIso"
-
-if ($settings['source']['sha256']) {
-    Write-Host '  verifying source ISO hash'
-    $actual = (Get-FileHash -LiteralPath $sourceIso -Algorithm SHA256).Hash
-    if ($actual -ne ([string]$settings['source']['sha256']).ToUpperInvariant()) {
-        throw "Source ISO SHA256 does not match config. Expected $($settings['source']['sha256']), got $actual."
+if (-not $RepackOnly) {
+    if (-not $PreflightOnly) {
+        throw ('Custom builds are paused in this safety checkpoint (including resume). ' +
+            'Use -RepackOnly for an unchanged control build, or -PreflightOnly to validate config and catalog files.')
     }
-}
 
-$workDirectory = [string]$settings['build']['workDirectory']
-if (-not (Test-Path -LiteralPath $workDirectory)) {
-    New-Item -ItemType Directory -Path $workDirectory -Force | Out-Null
-}
-Assert-FreeSpace -Path $workDirectory -RequiredGb ([double]$settings['build']['minimumFreeGb'])
-Write-Host "  work          $workDirectory"
-
-# A mount point left behind by a killed build wedges DISM for the whole machine, not
-# just for this run.
-Write-Host '  reconciling DISM mount points'
-$mountedImages = @(Get-WindowsImage -Mounted -ErrorAction SilentlyContinue)
-if ($mountedImages.Count -gt 0) {
-    foreach ($image in $mountedImages) {
-        Write-Warning "  an image is already mounted at $($image.Path) (status $($image.MountStatus))"
-    }
-    Clear-WindowsCorruptMountPoint -ErrorAction SilentlyContinue | Out-Null
-}
-
-$adkRoots = @()
-if ($settings['build']['adkPath']) { $adkRoots += [string]$settings['build']['adkPath'] }
-$adkRoots += Get-DefaultAdkSearchRoot
-
-$oscdimg = Assert-DeploymentTool -Name 'oscdimg.exe' -SearchRoots $adkRoots
-Write-Host "  oscdimg       $oscdimg"
-
-$dism = Find-DeploymentTool -Name 'dism.exe' -SearchRoots $adkRoots
-if (-not $dism) {
-    # In-box DISM is the fallback. Microsoft's guidance is to use the ADK version that
-    # matches the target OS, so this is a warning rather than a hard stop.
-    $dism = Join-Path $env:SystemRoot 'System32\dism.exe'
-    Write-Warning "  ADK DISM not found; falling back to the in-box $dism. Microsoft recommends the ADK version matching the target image."
-}
-Write-Host "  dism          $dism"
-
-$profilesDirectory = Join-Path $RepoRoot 'profiles'
-$catalogProfile = Import-CatalogProfile -ProfilesDirectory $profilesDirectory -Name ([string]$settings['catalog']['profile'])
-Write-Host "  profile       $($catalogProfile.Name) (tiers: $($catalogProfile.Tiers -join ', '))"
-
-# Validates every entry against the schema and enforces the boot-critical service
-# deny-list. This is where a bad catalog stops the build.
-$catalogEntries = @(Import-Catalog -Directory ([string]$settings['catalog']['directory']) `
-        -SchemaPath (Join-Path $RepoRoot 'schema\catalog.schema.json'))
-Write-Host "  catalog       $($catalogEntries.Count) entries from $($settings['catalog']['directory'])"
-
-if ($PreflightOnly) {
-    Write-Banner 'Preflight only'
-    Write-Host 'Everything validated. No image was touched.'
+    $profile = Import-CatalogProfile -ProfilesDirectory (Join-Path $PSScriptRoot 'profiles') `
+        -Name ([string]$settings['catalog']['profile'])
+    $catalog = @(Import-Catalog -Directory ([string]$settings['catalog']['directory']) `
+            -SchemaPath (Join-Path $PSScriptRoot 'schema\catalog.schema.json'))
+    Write-Host "Config and catalog files parsed and validated against their schemas: profile '$($profile.Name)', $($catalog.Count) entries."
+    Write-Host 'Custom build unavailable in this checkpoint. No edition, package or tweak was checked against an image or applied.'
     exit 0
 }
 
-# --- Context ------------------------------------------------------------------
-$report = New-BuildReport -SourceIso $sourceIso
-
-$context = @{
-    Config     = $settings
-    Report     = $report
-    RepoRoot   = $RepoRoot
-    Paths      = @{
-        Work      = $workDirectory
-        Media     = Join-Path $workDirectory 'media'
-        Staging   = Join-Path $workDirectory 'staging'
-        MountRoot = Join-Path $workDirectory 'mount'
-        State     = Join-Path $workDirectory '.state'
-        Out       = [string]$settings['output']['directory']
-    }
-    Tools      = @{
-        Dism    = $dism
-        Oscdimg = $oscdimg
-    }
-    Catalog    = @{
-        Entries = $catalogEntries
-        Profile = $catalogProfile
-    }
-    ImageBuild = 0
-    Editions   = @()
+foreach ($module in 'Dism', 'RepackPlan') {
+    Import-Module (Join-Path $lib "$module.psm1") -DisableNameChecking
+}
+$plan = Get-RepackPlan -Settings $settings
+$estimatedGiB = $plan.SourceLength / 1GB
+$workRoot = [IO.Path]::GetPathRoot($plan.WorkDirectory)
+$outputRoot = [IO.Path]::GetPathRoot($plan.OutputDirectory)
+$sharedVolume = [string]::Equals($workRoot, $outputRoot, [StringComparison]::OrdinalIgnoreCase)
+$estimatedWorkGiB = if ($sharedVolume) { 2 * $estimatedGiB } else { $estimatedGiB }
+Assert-FreeSpace -Path $plan.WorkDirectory `
+    -RequiredGb ([Math]::Max([double]$settings['build']['minimumFreeGb'], $estimatedWorkGiB))
+if (-not $sharedVolume) {
+    Assert-FreeSpace -Path $plan.OutputDirectory -RequiredGb $estimatedGiB
 }
 
-foreach ($key in @('Media', 'Staging', 'MountRoot', 'State', 'Out')) {
-    $path = [string]$context.Paths[$key]
-    if (-not (Test-Path -LiteralPath $path)) { New-Item -ItemType Directory -Path $path -Force | Out-Null }
+$adkOverride = [string]$settings['build']['adkPath']
+$adkRoots = if ($adkOverride) { @($adkOverride) } else { @(Get-DefaultAdkSearchRoot) }
+$oscdimg = Assert-DeploymentTool -Name 'oscdimg.exe' -SearchRoots @($adkRoots)
+
+Write-Host "Source hash checked: $($plan.SourceIso)"
+Write-Host "Output planned (must be new): $($plan.OutputIso)"
+Write-Host "Using Oscdimg: $oscdimg"
+Write-Host 'Not applied in RepackOnly: edition trimming, updates, catalog selections, language changes, cleanup, recovery servicing, unattended setup and post-install scripts.'
+Write-Host 'All source editions and media files are retained. Output uses the configured volume label. RepackOnly does not resume.'
+if ($PreflightOnly) {
+    Write-Host 'Repack preflight complete. No media mounted, no output created, and no boot test performed.'
+    exit 0
 }
 
-# --- Pipeline -----------------------------------------------------------------
-Write-Banner 'Build'
+foreach ($module in 'IsoVerification', 'IsoMaster', 'Report') {
+    Import-Module (Join-Path $lib "$module.psm1") -DisableNameChecking
+}
+Import-Module (Join-Path $PSScriptRoot 'src\Stages\ImageStages.psm1') -DisableNameChecking
 
-$stages = @(
-    New-ExtractIsoStage -Context $context
-    New-SelectEditionsStage -Context $context
-    New-ApplyUpdatesStage -Context $context
-    New-ApplyCatalogStage -Context $context
-    New-ExportFinalStage -Context $context
-    New-ComposeMediaStage -Context $context
-    New-BuildIsoStage -Context $context
-    New-VerifyOfflineStage -Context $context
-)
-
-$resume = [bool]$settings['build']['resume']
-if ($NoResume) { $resume = $false }
-
-$stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-$results = $null
+[void][IO.Directory]::CreateDirectory($plan.WorkDirectory)
+[void][IO.Directory]::CreateDirectory($plan.OutputDirectory)
+$stage = Join-Path $plan.WorkDirectory ('magicx-repack-' + [guid]::NewGuid().ToString('N'))
+New-Item -Path $stage -ItemType Directory | Out-Null
 try {
-    $results = Invoke-StagePipeline -Stages $stages -Context $context `
-        -StateDirectory ([string]$context.Paths.State) -Resume $resume
+    $media = Join-Path $stage 'media'
+    $repack = @{
+        Config     = $settings
+        Paths      = @{ Media = $media }
+        Report     = New-BuildReport -SourceIso $plan.SourceIso
+        VerifyCopy = {
+            param($MountedSource, $CopiedMedia, $CopyContext)
+            # Bind the copied media to the configured input again while the source is attached.
+            if ((Get-FileHash -LiteralPath $plan.SourceIso -Algorithm SHA256).Hash -ne $plan.ExpectedHash) {
+                throw 'Source ISO changed since preview.'
+            }
+            $manifest = Get-MediaTreeManifest -Root $MountedSource
+            Assert-MediaTreeMatchesExpected -ExpectedManifest $manifest -ActualRoot $CopiedMedia
+            $CopyContext.ExpectedManifest = $manifest
+        }
+    }
+    $settings['source']['isoPath'] = $plan.SourceIso
+    $extract = New-ExtractIsoStage -Context $repack
+    & $extract.Action $repack
+    foreach ($required in @((Join-Path $media 'setup.exe'), (Get-SourceImagePath -MediaPath $media))) {
+        if (-not (Test-Path -LiteralPath $required -PathType Leaf) -or
+            (Get-Item -LiteralPath $required -Force).Length -le 0) {
+            throw "Missing or empty installation file: $required"
+        }
+    }
+
+    $built = New-BootableIso -MediaPath $media -OscdimgPath $oscdimg -OutputPath $plan.OutputIso `
+        -VolumeLabel $plan.VolumeLabel -ExpectedManifest $repack.ExpectedManifest
+    Write-Host "Published ISO: $($built.FullName)"
+    Write-Host 'Verified boot-catalog entries and media bytes; booting and installing Windows are separate VM tests.'
 }
 finally {
-    $stopwatch.Stop()
-
-    # Written even on failure: a report of a partial build is what tells you where it died.
-    $reportPath = Join-Path ([string]$context.Paths.Out) (([string]$settings['output']['isoName']) + '.report.json')
-    try {
-        Save-BuildReport -Report $report -Path $reportPath
-    }
-    catch {
-        Write-Warning "Could not write the build report: $($_.Exception.Message)"
-    }
+    # This is the GUID directory created by this run, not a shared work/media tree.
+    try { Remove-Item -LiteralPath $stage -Force -Recurse -ErrorAction Stop }
+    catch { Write-Warning "Could not remove private repack directory '$stage': $($_.Exception.Message)" }
 }
-
-# --- Summary ------------------------------------------------------------------
-Write-Banner 'Summary'
-
-$summary = Get-ReportSummary -Report $report
-Write-Host ("  entries       {0} applied, {1} not applicable, {2} failed" -f `
-        $summary['applied'], $summary['skipped-not-applicable'], $summary['failed'])
-
-foreach ($sample in @(Get-SizeAccounting -Report $report)) {
-    # Alignment in a composite format string is a plain signed integer; "+8" is not valid
-    # and throws at format time.
-    Write-Host ("  {0,-26} {1,8:N2} GB  ({2,8:N2} GB, {3,5:N1}% total)" -f `
-            $sample.Label, ($sample.Bytes / 1GB), ($sample.DeltaBytes / 1GB), $sample.TotalReductionPercent)
-}
-
-foreach ($stage in @($results)) {
-    Write-Host ("  {0,-20} {1,-8} {2,6:N1}s" -f $stage.Id, $stage.Status, $stage.DurationSeconds)
-}
-
-$failedAssertions = @(Get-FailedAssertion -Report $report)
-if ($failedAssertions.Count -gt 0) {
-    Write-Host ''
-    Write-Warning "$($failedAssertions.Count) verification assertion(s) failed:"
-    foreach ($assertion in ($failedAssertions | Select-Object -First 10)) {
-        Write-Host ("    {0}: expected '{1}', got '{2}'" -f $assertion.Id, $assertion.Expected, $assertion.Actual)
-    }
-}
-
-Write-Host ''
-Write-Host ("  elapsed       {0:hh\:mm\:ss}" -f $stopwatch.Elapsed)
-Write-Host ("  ISO           {0}" -f (Join-Path ([string]$context.Paths.Out) ([string]$settings['output']['isoName'])))
-
-if (Test-ReportHasFailure -Report $report) {
-    Write-Host ''
-    Write-Warning 'The build completed with failures. See the report for details.'
-    exit 1
-}
-
 exit 0

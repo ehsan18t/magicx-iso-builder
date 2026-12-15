@@ -11,6 +11,7 @@
     Optional directory holding saved copies of Pester and PSScriptAnalyzer, for running
     gates without installing anything machine-wide.
 #>
+#Requires -Version 5.1
 [CmdletBinding()]
 param(
     [string] $ModulePath,
@@ -35,63 +36,73 @@ function Write-GateHeader {
     Write-Host ('=' * [Math]::Max(0, 60 - $Name.Length))
 }
 
-# --- Gate 1: Windows PowerShell 5.1 parse check -------------------------------
-if ($Gate -in 'All', 'Parse') {
-    Write-GateHeader 'Gate 1: Windows PowerShell 5.1 parse'
-
-    $files = Get-ChildItem -Path $RepoRoot -Recurse -Include '*.ps1', '*.psm1', '*.psd1' |
-        Where-Object { $_.FullName -notmatch '\\(work|out|updates|\.git)\\' }
-
-    $fileList = ($files | ForEach-Object { $_.FullName }) -join "`n"
-    $tmp = [IO.Path]::GetTempFileName()
-    Set-Content -LiteralPath $tmp -Value $fileList -Encoding UTF8
-
-    $parseScript = @'
-param([string] $ListFile)
-$ErrorActionPreference = 'Stop'
-$failed = 0
-foreach ($f in (Get-Content -LiteralPath $ListFile)) {
-    if ([string]::IsNullOrWhiteSpace($f)) { continue }
-    $tokens = $null; $errors = $null
-    [void][System.Management.Automation.Language.Parser]::ParseFile($f, [ref]$tokens, [ref]$errors)
-    if ($errors -and $errors.Count -gt 0) {
-        $failed++
-        foreach ($e in $errors) {
-            Write-Host ("PARSE {0}({1}): {2}" -f $f, $e.Extent.StartLineNumber, $e.Message)
+# Walk from the project root. A checkout under C:\work still needs its gates;
+# the generated work directory *inside* the project is not source.
+function Get-ProjectScript {
+    param([string] $Directory)
+    foreach ($item in (Get-ChildItem -LiteralPath $Directory)) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        if ($item.PSIsContainer) {
+            if ($item.Name -notin 'work', 'out', 'updates', '.git') {
+                Get-ProjectScript -Directory $item.FullName
+            }
+        }
+        elseif ($item.Extension -in '.ps1', '.psm1', '.psd1') {
+            $item
         }
     }
 }
-if ($failed -gt 0) { exit 1 } else { Write-Host "parse ok"; exit 0 }
-'@
-    $parseFile = [IO.Path]::GetTempFileName() -replace '\.tmp$', '.ps1'
-    Set-Content -LiteralPath $parseFile -Value $parseScript -Encoding UTF8
 
-    $ps51 = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    if (-not (Test-Path $ps51)) {
-        Write-Warning 'Windows PowerShell 5.1 not found; parse gate skipped.'
-        $results['Parse'] = 'SKIPPED'
+if ($Gate -in 'All', 'Parse', 'Lint') {
+    $files = @(Get-ProjectScript -Directory $RepoRoot)
+    if ($files.Count -eq 0) { throw 'No PowerShell files found for the requested gate.' }
+}
+
+# --- Gate 1: Windows PowerShell 5.1 parse check -------------------------------
+if ($Gate -in 'All', 'Parse') {
+    Write-GateHeader 'Gate 1: Windows PowerShell 5.1 parse'
+    if ($PSVersionTable.PSVersion.Major -eq 5) {
+        $failed = 0
+        foreach ($f in $files) {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errors)
+            foreach ($e in $errors) {
+                $failed++
+                Write-Host ("PARSE {0}({1}): {2}" -f $f.FullName, $e.Extent.StartLineNumber, $e.Message)
+            }
+        }
+        Write-Host ("{0} file(s), {1} parse error(s)" -f $files.Count, $failed)
+        $results['Parse'] = if ($failed -eq 0) { 'PASS' } else { 'FAIL' }
     }
     else {
-        & $ps51 -NoProfile -ExecutionPolicy Bypass -File $parseFile -ListFile $tmp
-        $results['Parse'] = if ($LASTEXITCODE -eq 0) { 'PASS' } else { 'FAIL' }
+        $ps51 = if ($env:SystemRoot) { Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe' }
+        if ($ps51 -and (Test-Path -LiteralPath $ps51 -PathType Leaf)) {
+            & $ps51 -NoProfile -NonInteractive -File $PSCommandPath -Gate Parse
+            $results['Parse'] = if ($LASTEXITCODE -eq 0) { 'PASS' } else { 'FAIL' }
+        }
+        else {
+            Write-Warning 'Windows PowerShell 5.1 is required to run the parse gate.'
+            $results['Parse'] = 'FAIL'
+        }
     }
-    Remove-Item $tmp, $parseFile -Force -ErrorAction SilentlyContinue
 }
 
 # --- Gate 2: PSScriptAnalyzer -------------------------------------------------
 if ($Gate -in 'All', 'Lint') {
     Write-GateHeader 'Gate 2: PSScriptAnalyzer'
     if (-not (Get-Module -ListAvailable PSScriptAnalyzer)) {
-        Write-Warning 'PSScriptAnalyzer not available; lint gate skipped.'
-        $results['Lint'] = 'SKIPPED'
+        Write-Warning 'PSScriptAnalyzer is required to run the lint gate.'
+        $results['Lint'] = 'FAIL'
     }
     else {
         Import-Module PSScriptAnalyzer -Force
         $settings = Join-Path $PSScriptRoot 'PSScriptAnalyzerSettings.psd1'
-        $params = @{ Path = $RepoRoot; Recurse = $true }
+        $params = @{}
         if (Test-Path $settings) { $params['Settings'] = $settings }
-        $issues = @(Invoke-ScriptAnalyzer @params |
-                Where-Object { $_.ScriptPath -notmatch '\\(work|out|updates|\.git)\\' })
+        $issues = @(foreach ($f in $files) {
+                Invoke-ScriptAnalyzer -Path $f.FullName @params
+            })
         $errors = @($issues | Where-Object Severity -eq 'Error')
         $warnings = @($issues | Where-Object Severity -eq 'Warning')
         foreach ($i in $issues) {
@@ -110,8 +121,8 @@ if ($Gate -in 'All', 'Test') {
         Sort-Object Version -Descending |
         Select-Object -First 1
     if (-not $pester) {
-        Write-Warning 'Pester 5+ not available; test gate skipped. Install-Module Pester -MinimumVersion 5.5.0 -Force -SkipPublisherCheck'
-        $results['Test'] = 'SKIPPED'
+        Write-Warning 'Pester 5+ is required to run the test gate.'
+        $results['Test'] = 'FAIL'
     }
     else {
         Import-Module $pester.Path -Force
@@ -121,10 +132,12 @@ if ($Gate -in 'All', 'Test') {
         $cfg.Output.Verbosity = 'Detailed'
         $cfg.Should.ErrorAction = 'Continue'
         $run = Invoke-Pester -Configuration $cfg
-        $results['Test'] = if ($run.FailedCount -eq 0) { 'PASS' } else { 'FAIL' }
+        # FailedCount alone omits discovery, container and block failures.
+        $results['Test'] = if ($run.Result -eq 'Passed' -and $run.PassedCount -gt 0) { 'PASS' } else { 'FAIL' }
     }
 }
 
 Write-GateHeader 'Summary'
 foreach ($k in $results.Keys) { Write-Host ("{0,-8} {1}" -f $k, $results[$k]) }
-if ($results.Values -contains 'FAIL') { exit 1 } else { exit 0 }
+if ($results.Count -eq 0 -or $results.Values -contains 'FAIL') { exit 1 }
+exit 0
