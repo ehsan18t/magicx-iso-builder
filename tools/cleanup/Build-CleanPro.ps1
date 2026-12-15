@@ -28,7 +28,9 @@ foreach ($module in 'CleanupHost','CleanupImage','IsoVerification','IsoMaster','
 if (-not [Environment]::Is64BitProcess) { throw 'Use a 64-bit PowerShell host.' }
 if ([IO.Path]::GetExtension($OutputPath) -ne '.iso') { throw 'Expected a new .iso output path.' }
 Assert-CleanupPath -Path $OutputPath -NewDirectory
-Assert-CleanupPath -Path $WorkRoot -NewDirectory
+Assert-CleanupPath -Path $SourceIso
+$sourceLength = (Get-Item -LiteralPath $SourceIso -Force).Length
+Assert-CleanupPath -Path $WorkRoot -NewDirectory -RequiredBytes ([Math]::Max([long](64GB), [long](10 * $sourceLength)))
 if ([IO.Path]::GetPathRoot($WorkRoot) -ne [IO.Path]::GetPathRoot($OutputPath) -or $WorkRoot -eq $OutputPath) {
     throw 'Use separate work and output paths on the same volume.'
 }
@@ -47,16 +49,37 @@ if (-not $RemoveApp.Count -or @($RemoveApp | Where-Object { $_ -cnotin $allow })
     @($RemoveCapability | Where-Object { $_ -cnotin $capabilityMap.Keys }).Count) {
     throw 'Choose exact approved optional app and feature IDs.'
 }
+# Keep all proof identities in this run only. Never resume from a prior work directory.
+$receipts = @{}
+function Protect-CleanupProof {
+    param([string[]] $New = @())
+    foreach ($path in $receipts.Keys) {
+        if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $receipts[$path]) {
+            throw "Build record changed after verification: $path"
+        }
+    }
+    foreach ($name in $New) {
+        $path = Join-Path $WorkRoot $name
+        $receipts.Add($path, (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash)
+    }
+}
 $work = @{WorkRoot=$WorkRoot}
 & (Join-Path $PSScriptRoot 'Export-CleanPro.ps1') @work -SourceIso $SourceIso -Sha256 $Sha256
+Protect-CleanupProof -New 'source-files.json','export.json'
 $manifest = Read-CleanupManifest @work
 Assert-X64BootCatalog -Path $SourceIso -ExpectedManifest $manifest
 Test-OfflineCleanupImage @work -Stock
+Protect-CleanupProof -New 'stock-inventory.json'
 Invoke-CleanupOffline @work -RemoveApp $RemoveApp
+Protect-CleanupProof -New 'serviced.json'
 if ($RemoveCapability.Count) {
     Export-ServiceCheckpoint @work
+    Protect-CleanupProof -New 'apps.json'
     Invoke-CleanupCapabilities @work -RemoveCapability $RemoveCapability
+    Protect-CleanupProof -New 'components.json'
 }
 Export-CleanupPayload @work -Format $Format
+Protect-CleanupProof -New 'payload.json'
 Test-OfflineCleanupImage @work
+Protect-CleanupProof -New 'final-inventory.json'
 New-VerifiedCleanupIso @work -SourceIso $SourceIso -Sha256 $Sha256 -OutputPath $OutputPath -VolumeLabel $VolumeLabel -Manifest $manifest -OscdimgPath $OscdimgPath

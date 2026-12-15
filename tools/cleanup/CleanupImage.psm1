@@ -198,7 +198,19 @@ function Assert-OptionalDelta {
     $delta = @(Compare-Object -ReferenceObject $Before.Packages -DifferenceObject $After.Packages -CaseSensitive)
     foreach ($item in $delta) {
         $pkg = $item.InputObject
-        if ($pkg.Split('~')[0] -cnotin $names -or ($item.SideIndicator -eq '=>' -and $pkg -notmatch '=Staged$')) {
+        $stagedFrom = $pkg.Split('=')[0] + '=Installed'
+        if ($pkg.Split('~')[0] -cnotin $names -or ($item.SideIndicator -eq '=>' -and
+            ($pkg -cnotmatch '=Staged
+            throw "Unexpected change in Windows package inventory: $pkg"
+        }
+    }
+    $projected = [pscustomobject]@{
+        Apps=$Before.Apps; Protected=$Before.Protected; Features=$Before.Features
+        Capabilities=$expected; Packages=$After.Packages
+    }
+    Assert-CleanupInventory -Before $projected -After $After -Removed $Removed
+}
+ -or $stagedFrom -cnotin $Before.Packages))) {
             throw "Unexpected change in Windows package inventory: $pkg"
         }
     }

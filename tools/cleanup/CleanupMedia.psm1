@@ -71,7 +71,7 @@ Get-Item -LiteralPath $target
 
 function Read-CleanupManifest {
     param([string] $WorkRoot)
-    $items = @(Get-Content -LiteralPath (Join-Path $WorkRoot 'source-files.json') -Raw | ConvertFrom-Json)
+    $items = Get-Content -LiteralPath (Join-Path $WorkRoot 'source-files.json') -Raw | ConvertFrom-Json
     $manifest = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($item in $items) {
         $manifest.Add($item.Path, $item)
