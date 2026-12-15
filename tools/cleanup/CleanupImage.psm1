@@ -72,6 +72,36 @@ function Get-CleanupInventory {
     [pscustomobject]@{Apps=$apps; Packages=$packages; Features=$features; Capabilities=$capabilities; Protected=$protected}
 }
 
+function Get-CleanupDismPath {
+    Join-Path ([Environment]::SystemDirectory) 'Dism.exe'
+}
+
+function Invoke-CleanupDism {
+    param([string] $Tool, [string[]] $Arguments)
+    & $Tool @Arguments | ForEach-Object { if ($_ -notmatch '^\[') { Write-Verbose $_ } }
+    return $LASTEXITCODE
+}
+
+function Save-CleanupMount {
+    param([hashtable] $Options, [string] $Image)
+    try {
+        Dismount-WindowsImage @Options -Save -CheckIntegrity | Out-Null
+    }
+    catch {
+        $failure = $_
+        try {
+            $owned = @(Get-WindowsImage -Mounted -ErrorAction Stop | Where-Object {
+                $_.Path -eq $Options.Path -and $_.ImagePath -eq $Image -and $_.ImageIndex -eq 1
+            })
+            if ($owned.Count -eq 1) { Dismount-WindowsImage @Options -Discard | Out-Null }
+        }
+        catch {
+            Write-Warning "Could not discard the failed mount at $($Options.Path). No global cleanup attempted."
+        }
+        throw $failure
+    }
+}
+
 function Invoke-CleanupOffline {
     [CmdletBinding()]
     param([Parameter(Mandatory)] [string] $WorkRoot, [Parameter(Mandatory)] [string[]] $RemoveApp)
@@ -109,7 +139,7 @@ function Invoke-CleanupOffline {
     }
     finally {
         if ($verified) {
-            Dismount-WindowsImage @opts -Save -CheckIntegrity | Out-Null
+            Save-CleanupMount -Options $opts -Image $copy
         }
         else {
             Dismount-WindowsImage @opts -Discard | Out-Null
@@ -160,7 +190,7 @@ function Export-CleanupPayload {
     $payload = $max
     $verify = $max
     if ($Format -eq 'Esd') {
-        $dism = Join-Path ([Environment]::SystemDirectory) 'Dism.exe'
+        $dism = Get-CleanupDismPath
         $signature = Get-AuthenticodeSignature -LiteralPath $dism
         if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation,') {
             throw 'Expected Microsoft signed native DISM.'
@@ -170,8 +200,8 @@ function Export-CleanupPayload {
         if ((Test-Path -LiteralPath $payload) -or (Test-Path -LiteralPath $verify)) { throw 'ESD and check WIM must be new files.' }
         $arguments = @('/English','/Export-Image',"/SourceImageFile:$max",'/SourceIndex:1',
             "/DestinationImageFile:$payload",'/Compress:recovery','/CheckIntegrity',"/LogPath:$log","/ScratchDir:$scratch")
-        & $dism @arguments | ForEach-Object { if ($_ -notmatch '^\[') { Write-Verbose $_ } }
-        if ($LASTEXITCODE -ne 0) { throw "DISM ESD export failed ($LASTEXITCODE). See $log" }
+        $code = Invoke-CleanupDism -Tool $dism -Arguments $arguments
+        if ($code -ne 0) { throw "DISM ESD export failed ($code). See $log" }
         Assert-CleanProImage -Path $payload -Version $version
         $esdBytes = (Get-Item -LiteralPath $payload).Length
         if ($esdBytes -ge $wimBytes) { throw 'Recovery compression did not reduce the WIM.' }
