@@ -1,6 +1,8 @@
 # magicx-iso-builder
 
-Turns an official Windows 11 ISO into a debloated, updated, size-reduced one, driven entirely by a JSON config and a JSON catalog. No Windows build number, edition name, KB or package name appears anywhere in the code: the builder inspects the image it is handed and the catalog decides what applies to it, so a new Windows release does not break the tool.
+For a single **Windows 11 Pro x64 en-US** image with optional apps removed, use the [standalone cleanup workflow](tools/cleanup/README.md). It leaves the stock boot files and recovery image in place, uses built-in Windows tooling by default, and does not run Setup, apply tweaks or use ResetBase.
+
+The remaining sections describe the separate legacy `Build-Iso.ps1` flow, driven by JSON configuration and catalogs. It can change registry, services, recovery and setup behavior. It is **not** the cleanup-only workflow.
 
 ## What it does
 
