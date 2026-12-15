@@ -1,0 +1,7 @@
+{
+  "name": "safe",
+  "description": "Only entries that are reversible from Settings or one registry write, and that cannot affect boot, servicing or the Store. Use this for the first build against a new Windows release, before anything has been tested in a VM.",
+  "tiers": ["safe"],
+  "include": [],
+  "exclude": []
+}

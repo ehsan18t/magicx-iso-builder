@@ -1,0 +1,411 @@
+{
+  "$schema": "../schema/catalog.schema.json",
+  "description": "Provisioned apps removed offline. Microsoft.WindowsStore, Microsoft.DesktopAppInstaller (winget), Microsoft.SecHealthUI (Windows Security) and every framework package (VCLibs, .NET Native, UI.Xaml, WebView2) are deliberately absent from this file: they are kept by decision, and several other apps depend on the frameworks.",
+  "entries": [
+    {
+      "id": "appx-bing-news",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "News feed app. No OS component depends on it.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.BingNews"
+    },
+    {
+      "id": "appx-bing-weather",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Weather app. Removing it also stops the weather widget populating.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.BingWeather"
+    },
+    {
+      "id": "appx-bing-search",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Web results in the Start menu search box. Local search still works without it.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.BingSearch"
+    },
+    {
+      "id": "appx-copilot",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Copilot app, one of the stated targets for removal.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.Copilot"
+    },
+    {
+      "id": "appx-copilot-provider",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Copilot provider shim that surfaces Copilot entry points in the shell.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.Windows.Ai.Copilot.Provider"
+    },
+    {
+      "id": "appx-clipchamp",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Video editor installed by default. Nothing depends on it.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Clipchamp.Clipchamp"
+    },
+    {
+      "id": "appx-solitaire",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Advertising-supported game bundled with every install.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.MicrosoftSolitaireCollection"
+    },
+    {
+      "id": "appx-feedback-hub",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Telemetry feedback client. Part of the diagnostics surface being removed.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.WindowsFeedbackHub"
+    },
+    {
+      "id": "appx-get-help",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Support contact app. Opens a web page that a browser can reach anyway.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.GetHelp"
+    },
+    {
+      "id": "appx-get-started",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Tips app that opens promotional content on first logon.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.Getstarted"
+    },
+    {
+      "id": "appx-maps",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Maps app. The offline maps service is separate and stays.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.WindowsMaps"
+    },
+    {
+      "id": "appx-people",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Contacts app tied to the Mail client rather than to the OS address book.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.People"
+    },
+    {
+      "id": "appx-skype",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Consumer Skype client, retired as a product and still provisioned on older media.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.SkypeApp"
+    },
+    {
+      "id": "appx-teams",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Consumer Teams client that auto-starts and pins itself to the taskbar.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "MicrosoftTeams"
+    },
+    {
+      "id": "appx-teams-msteams",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Newer package identity for the consumer Teams client.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "MSTeams"
+    },
+    {
+      "id": "appx-office-hub",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Office promotion stub. Not a working Office install and not a prerequisite for one.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.MicrosoftOfficeHub"
+    },
+    {
+      "id": "appx-onenote",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Store version of OneNote. The desktop Office version installs separately.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.Office.OneNote"
+    },
+    {
+      "id": "appx-todos",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Microsoft To Do, a standalone cloud app with no OS integration.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.Todos"
+    },
+    {
+      "id": "appx-power-automate",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Power Automate Desktop, provisioned on consumer media and rarely wanted there.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.PowerAutomateDesktop"
+    },
+    {
+      "id": "appx-outlook-for-windows",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "New Outlook web wrapper that installs itself alongside Mail.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.OutlookForWindows"
+    },
+    {
+      "id": "appx-phone-link",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Phone Link. Runs a background agent even when no phone is paired.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.YourPhone"
+    },
+    {
+      "id": "appx-3d-viewer",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "3D model viewer, present only on older media.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.Microsoft3DViewer"
+    },
+    {
+      "id": "appx-print-3d",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "3D printing app, present only on older media.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.Print3D"
+    },
+    {
+      "id": "appx-mixed-reality-portal",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Windows Mixed Reality portal for a discontinued platform.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.MixedReality.Portal"
+    },
+    {
+      "id": "appx-zune-music",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Windows Media Player (Store version). Removing it leaves no default audio player until one is installed.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.ZuneMusic"
+    },
+    {
+      "id": "appx-zune-video",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Movies and TV. Removing it leaves no default video player until one is installed.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.ZuneVideo"
+    },
+    {
+      "id": "appx-gaming-app",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Xbox app. Remove only if Game Pass and Xbox sign-in are not wanted.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.GamingApp"
+    },
+    {
+      "id": "appx-xbox-gaming-overlay",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Game Bar overlay. Removing it disables the Win+G capture and performance overlay some games rely on.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.XboxGamingOverlay"
+    },
+    {
+      "id": "appx-xbox-game-overlay",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Legacy Game Bar overlay companion package.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.XboxGameOverlay"
+    },
+    {
+      "id": "appx-xbox-speech-overlay",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Xbox speech-to-text overlay, used only by the Game Bar.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.XboxSpeechToTextOverlay"
+    },
+    {
+      "id": "appx-xbox-tcui",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "aggressive",
+      "reason": "Xbox Live in-game UI. Some Microsoft Store games fail to launch without it.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.Xbox.TCUI"
+    },
+    {
+      "id": "appx-xbox-identity-provider",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "aggressive",
+      "reason": "Xbox Live sign-in provider. Removing it breaks sign-in for every Xbox Live title.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.XboxIdentityProvider"
+    },
+    {
+      "id": "appx-mail-and-calendar",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Mail and Calendar. Leaves the machine with no default mail client.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "microsoft.windowscommunicationsapps"
+    },
+    {
+      "id": "appx-widgets-runtime",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Widgets platform runtime behind the taskbar widgets board.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "MicrosoftWindows.Client.WebExperience"
+    },
+    {
+      "id": "appx-alarms",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Alarms and Clock app, including the focus timer.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.WindowsAlarms"
+    },
+    {
+      "id": "appx-sound-recorder",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Sound Recorder app.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.WindowsSoundRecorder"
+    },
+    {
+      "id": "appx-camera",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Camera app. Removing it leaves no default handler for webcam capture.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.WindowsCamera"
+    },
+    {
+      "id": "appx-photos",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "aggressive",
+      "reason": "Photos. Removing it leaves no default image viewer, so double-clicking a picture does nothing until something else is installed.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.Windows.Photos"
+    },
+    {
+      "id": "appx-snipping-tool",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "aggressive",
+      "reason": "Snipping Tool. Removing it breaks the Print Screen key and Win+Shift+S capture.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.ScreenSketch"
+    },
+    {
+      "id": "appx-paint",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "aggressive",
+      "reason": "Paint. Removing it leaves no default handler for several image editing verbs.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.Paint"
+    },
+    {
+      "id": "appx-notepad",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "aggressive",
+      "reason": "Notepad. Removing it leaves no default text editor, which breaks a surprising number of shell verbs and scripts.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.WindowsNotepad"
+    },
+    {
+      "id": "appx-quick-assist",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Quick Assist remote support tool, a common social-engineering vector on machines that never use it.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "MicrosoftCorporationII.QuickAssist"
+    },
+    {
+      "id": "appx-family",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Microsoft Family Safety companion app.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "MicrosoftCorporationII.MicrosoftFamily"
+    },
+    {
+      "id": "appx-dev-home",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Dev Home dashboard, provisioned by default and deprecated by Microsoft.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "Microsoft.Windows.DevHome"
+    },
+    {
+      "id": "appx-cross-device",
+      "type": "appx",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Cross Device experience host, used for phone and Link to Windows integration.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "packageFamily": "MicrosoftWindows.CrossDevice"
+    }
+  ]
+}

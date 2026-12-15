@@ -1,0 +1,476 @@
+{
+  "$schema": "../schema/catalog.schema.json",
+  "description": "Service start types, applied offline into ControlSet001. Start values: 2 automatic, 3 manual, 4 disabled. Nothing on the boot-critical deny-list in src/Lib/Catalog.psm1 may appear here; Import-Catalog rejects the whole build if it does. Where a service is merely unwanted rather than harmful, it is set to manual (3) rather than disabled (4), so anything that genuinely needs it can still start it on demand.",
+  "entries": [
+    {
+      "id": "svc-diagtrack",
+      "type": "service",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Connected User Experiences and Telemetry, the main diagnostic data uploader.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "DiagTrack",
+      "start": 4
+    },
+    {
+      "id": "svc-dmwappushservice",
+      "type": "service",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "WAP Push message routing, used to deliver device management and telemetry messages.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "dmwappushservice",
+      "start": 4
+    },
+    {
+      "id": "svc-diagnostics-hub-collector",
+      "type": "service",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Diagnostics Hub standard collector, used by profiling and diagnostic capture.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "diagnosticshub.standardcollector.service",
+      "start": 4
+    },
+    {
+      "id": "svc-retail-demo",
+      "type": "service",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Retail demo mode, only used by shop display machines.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "RetailDemo",
+      "start": 4
+    },
+    {
+      "id": "svc-fax",
+      "type": "service",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Fax service.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "Fax",
+      "start": 4
+    },
+    {
+      "id": "svc-remote-registry",
+      "type": "service",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Remote registry access. Disabled by default on client Windows; pinned here so it stays that way.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "RemoteRegistry",
+      "start": 4
+    },
+    {
+      "id": "svc-wmp-network",
+      "type": "service",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Windows Media Player network sharing, for a component no longer shipped by default.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "WMPNetworkSvc",
+      "start": 4
+    },
+    {
+      "id": "svc-ajrouter",
+      "type": "service",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "AllJoyn router, for an IoT protocol almost nothing uses.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "AJRouter",
+      "start": 4
+    },
+    {
+      "id": "svc-peer-dist",
+      "type": "service",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "BranchCache peer content caching, only useful on a managed corporate network.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "PeerDistSvc",
+      "start": 4
+    },
+    {
+      "id": "svc-wallet",
+      "type": "service",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Wallet service for a discontinued payments feature.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "WalletService",
+      "start": 4
+    },
+    {
+      "id": "svc-maps-broker",
+      "type": "service",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Downloaded Maps Manager, paired with the Maps app being removed.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "MapsBroker",
+      "start": 4
+    },
+    {
+      "id": "svc-wpc-mon",
+      "type": "service",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Parental Controls monitoring. Leave enabled if Microsoft Family is used.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "WpcMonSvc",
+      "start": 4
+    },
+    {
+      "id": "svc-alg",
+      "type": "service",
+      "phase": "offline",
+      "tier": "safe",
+      "reason": "Application Layer Gateway, needed only by legacy Internet Connection Sharing protocols.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "ALG",
+      "start": 4
+    },
+    {
+      "id": "svc-shared-access",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Internet Connection Sharing. Disabling it also breaks the Mobile Hotspot feature.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "SharedAccess",
+      "start": 4
+    },
+    {
+      "id": "svc-werasvc",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Windows Error Reporting. Disabling it stops crash uploads and also stops local crash dumps being collected.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "WerSvc",
+      "start": 4
+    },
+    {
+      "id": "svc-dps",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Diagnostic Policy Service. Disabling it removes the network troubleshooters.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "DPS",
+      "start": 4
+    },
+    {
+      "id": "svc-wdi-service-host",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Diagnostic Service Host, used by the built-in troubleshooters.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "WdiServiceHost",
+      "start": 4
+    },
+    {
+      "id": "svc-wdi-system-host",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Diagnostic System Host, used by the built-in troubleshooters.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "WdiSystemHost",
+      "start": 4
+    },
+    {
+      "id": "svc-pca",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Program Compatibility Assistant. Disabling it stops compatibility shims being applied automatically to old software.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "PcaSvc",
+      "start": 4
+    },
+    {
+      "id": "svc-lfsvc",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Geolocation. Disabling it breaks location for every app, including Weather and Maps if they are kept.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "lfsvc",
+      "start": 4
+    },
+    {
+      "id": "svc-ndu",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Network Data Usage monitor. Disabling it empties the per-app data usage page in Settings.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "ndu",
+      "start": 4
+    },
+    {
+      "id": "svc-dusm",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Data Usage subscription management, for metered mobile plans.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "DusmSvc",
+      "start": 4
+    },
+    {
+      "id": "svc-do-svc",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Delivery Optimization. Windows Update still works without it and falls back to direct download, but peer caching stops and some large downloads get slower.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "DoSvc",
+      "start": 3
+    },
+    {
+      "id": "svc-xbl-auth-manager",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Xbox Live authentication. Disabling it breaks sign-in for Xbox Live titles.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "XblAuthManager",
+      "start": 4
+    },
+    {
+      "id": "svc-xbl-game-save",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Xbox Live cloud save synchronisation.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "XblGameSave",
+      "start": 4
+    },
+    {
+      "id": "svc-xbox-net-api",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Xbox Live networking service.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "XboxNetApiSvc",
+      "start": 4
+    },
+    {
+      "id": "svc-xbox-gip",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Xbox accessory management. Disabling it can stop an Xbox controller being recognised.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "XboxGipSvc",
+      "start": 4
+    },
+    {
+      "id": "svc-cdp",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Connected Devices Platform, behind Nearby Sharing and phone handoff.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "CDPSvc",
+      "start": 4
+    },
+    {
+      "id": "svc-one-sync",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Sync Host for mail, contacts and calendar. Disabling it breaks the Mail app if it is kept.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "OneSyncSvc",
+      "start": 4
+    },
+    {
+      "id": "svc-messaging",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Text messaging service for phone integration.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "MessagingService",
+      "start": 4
+    },
+    {
+      "id": "svc-pim-index",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Contact Data indexing, used by the People and Mail apps.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "PimIndexMaintenanceSvc",
+      "start": 4
+    },
+    {
+      "id": "svc-unistore",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "User Data Storage, backing the contacts and calendar stores.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "UnistoreSvc",
+      "start": 4
+    },
+    {
+      "id": "svc-user-data",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "User Data Access, the API layer over contacts and calendar.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "UserDataSvc",
+      "start": 4
+    },
+    {
+      "id": "svc-phone",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Phone call state management, for cellular-capable devices.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "PhoneSvc",
+      "start": 4
+    },
+    {
+      "id": "svc-tapisrv",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Telephony API, for dial-up and modem devices.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "TapiSrv",
+      "start": 4
+    },
+    {
+      "id": "svc-semgr",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Payments and NFC secure element manager.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "SEMgrSvc",
+      "start": 4
+    },
+    {
+      "id": "svc-smart-card",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Smart Card service. Disabling it breaks smart card and some certificate-based logon.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "SCardSvr",
+      "start": 4
+    },
+    {
+      "id": "svc-smart-card-device-enum",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Smart Card device enumeration, paired with the smart card service.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "ScDeviceEnum",
+      "start": 4
+    },
+    {
+      "id": "svc-smart-card-policy",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Smart Card removal policy.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "SCPolicySvc",
+      "start": 4
+    },
+    {
+      "id": "svc-stisvc",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "Windows Image Acquisition. Disabling it breaks scanners and some camera imports.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "stisvc",
+      "start": 4
+    },
+    {
+      "id": "svc-iphlpsvc",
+      "type": "service",
+      "phase": "offline",
+      "tier": "moderate",
+      "reason": "IP Helper, which provides IPv6 transition tunnelling. Disabling it breaks Teredo and 6to4, and some VPN clients depend on it.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "iphlpsvc",
+      "start": 4
+    },
+    {
+      "id": "svc-wbiosrvc",
+      "type": "service",
+      "phase": "offline",
+      "tier": "aggressive",
+      "reason": "Biometric service. Disabling it breaks Windows Hello fingerprint and face sign-in.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "WbioSrvc",
+      "start": 4
+    },
+    {
+      "id": "svc-sysmain",
+      "type": "service",
+      "phase": "offline",
+      "tier": "aggressive",
+      "reason": "SysMain, formerly Superfetch. Helps on spinning disks, mostly neutral on SSDs, and occasionally a heavy background reader. Measure before shipping this one.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "SysMain",
+      "start": 4
+    },
+    {
+      "id": "svc-wsearch",
+      "type": "service",
+      "phase": "offline",
+      "tier": "aggressive",
+      "reason": "Windows Search indexing. Disabling it makes Start menu and Explorer search slow and incomplete, and breaks Outlook search entirely.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "WSearch",
+      "start": 4
+    },
+    {
+      "id": "svc-spooler",
+      "type": "service",
+      "phase": "offline",
+      "tier": "aggressive",
+      "reason": "Print Spooler. Disabling it removes all printing, including print-to-PDF. It also closes a recurring class of privilege escalation bugs, which is why it is offered.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "Spooler",
+      "start": 4
+    },
+    {
+      "id": "svc-wpn-service",
+      "type": "service",
+      "phase": "offline",
+      "tier": "aggressive",
+      "reason": "Windows Push Notifications. Disabling it kills all toast notifications, including those from apps you want.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "WpnService",
+      "start": 4
+    },
+    {
+      "id": "svc-tablet-input",
+      "type": "service",
+      "phase": "offline",
+      "tier": "aggressive",
+      "reason": "Text Input Management. Disabling it breaks the touch keyboard, handwriting panel and emoji picker.",
+      "applies": { "minBuild": null, "maxBuild": null, "editions": ["*"] },
+      "name": "TextInputManagementService",
+      "start": 4
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "name": "aggressive",
+  "description": "Everything, including entries that can break a feature. Do not ship an ISO built with this profile without running tools/Test-BuiltIso.ps1 against it first: the aggressive tier is exactly where an entry that breaks OOBE or first logon will be. The boot-critical service deny-list still applies and cannot be overridden from here.",
+  "tiers": ["safe", "moderate", "aggressive"],
+  "include": [],
+  "exclude": []
+}

@@ -1,0 +1,87 @@
+{
+  "$schema": "./schema/config.schema.json",
+
+  "source": {
+    "isoPath": "D:\\isos\\Win11_x64.iso",
+    "sha256": null
+  },
+
+  "output": {
+    "directory": ".\\out",
+    "isoName": "Win11_magicx.iso",
+    "volumeLabel": "MAGICX_X64FRE"
+  },
+
+  "editions": {
+    "keep": ["Windows 11 Pro"]
+  },
+
+  "updates": {
+    "directory": ".\\updates",
+    "required": true,
+    "applyDotNet": true,
+    "applySafeOsDynamicUpdate": true,
+    "applySetupDynamicUpdate": true
+  },
+
+  "catalog": {
+    "directory": ".\\catalog",
+    "profile": "balanced",
+    "include": [],
+    "exclude": []
+  },
+
+  "languages": {
+    "keep": ["en-US"],
+    "removeOthers": true
+  },
+
+  "packaging": {
+    "mode": "wim-max",
+    "splitOverGb": 4
+  },
+
+  "winre": {
+    "service": true
+  },
+
+  "cleanup": {
+    "startComponentCleanup": true,
+    "resetBase": true
+  },
+
+  "unattend": {
+    "enabled": true,
+    "locale": "en-US",
+    "inputLocale": "en-US",
+    "timeZone": "UTC",
+    "localAccount": {
+      "name": "Admin",
+      "displayName": "Admin",
+      "group": "Administrators",
+      "password": null
+    },
+    "skipPrivacyPages": true,
+    "skipOneDriveSetup": true,
+    "bypassHardwareChecks": false,
+    "hideOemProductKeyPage": true
+  },
+
+  "postInstall": {
+    "enabled": true,
+    "writeSetupComplete": true,
+    "logPath": "C:\\Windows\\Temp\\magicx-postinstall.log"
+  },
+
+  "build": {
+    "workDirectory": ".\\work",
+    "resume": true,
+    "minimumFreeGb": 60,
+    "adkPath": null
+  },
+
+  "verify": {
+    "offlineAssertions": true,
+    "failOnAssertionMismatch": true
+  }
+}

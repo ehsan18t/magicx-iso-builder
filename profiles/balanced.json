@@ -1,0 +1,7 @@
+{
+  "name": "balanced",
+  "description": "The default. Adds entries that change behaviour a user would notice (telemetry, Copilot, Recall, consumer app delivery, advertising ids) while leaving Windows Update, Defender, the Store and App Installer working. Aggressive entries stay off; add them individually through catalog.include once you have tested them.",
+  "tiers": ["safe", "moderate"],
+  "include": [],
+  "exclude": []
+}

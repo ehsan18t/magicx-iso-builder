@@ -1,0 +1,181 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "magicx-iso-builder catalog file",
+  "description": "One catalog file per entry type. Every entry carries id, type, phase, tier, reason and applies, so a reader can always tell what an entry does, how risky it is, why it exists, and which images it is valid for.",
+  "type": "object",
+  "required": ["entries"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "description": { "type": "string" },
+    "entries": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/entry" }
+    }
+  },
+
+  "definitions": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "description": "Stable kebab-case identifier. Config includes and excludes reference this, so never reuse or repurpose one."
+    },
+    "phase": {
+      "enum": ["offline", "postinstall"],
+      "description": "offline: applied to the mounted image at build time. postinstall: applied on the installed system via FirstLogonCommands. Use postinstall only when the change provably cannot be made offline, because that channel is unreliable under an OEM product key."
+    },
+    "tier": {
+      "enum": ["safe", "moderate", "aggressive"],
+      "description": "safe: reversible from Settings or one registry write, cannot affect boot or servicing. moderate: a behaviour change a user would notice. aggressive: can break a feature; off by default in every shipped profile."
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 10,
+      "description": "Why this entry exists, in one line. Required so that nobody has to guess later whether an entry is still wanted."
+    },
+    "applies": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "minBuild": { "type": ["integer", "null"], "minimum": 0 },
+        "maxBuild": { "type": ["integer", "null"], "minimum": 0 },
+        "editions": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "Edition names or wildcards. [\"*\"] means every edition."
+        }
+      }
+    },
+
+    "entry": {
+      "oneOf": [
+        { "$ref": "#/definitions/registrySetEntry" },
+        { "$ref": "#/definitions/registryDeleteEntry" },
+        { "$ref": "#/definitions/serviceEntry" },
+        { "$ref": "#/definitions/appxEntry" },
+        { "$ref": "#/definitions/capabilityEntry" },
+        { "$ref": "#/definitions/featureEntry" }
+      ]
+    },
+
+    "registrySetEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "phase", "tier", "reason", "applies", "hive", "key", "value", "kind", "data"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "type": { "const": "registry" },
+        "action": { "const": "set" },
+        "phase": { "$ref": "#/definitions/phase" },
+        "tier": { "$ref": "#/definitions/tier" },
+        "reason": { "$ref": "#/definitions/reason" },
+        "applies": { "$ref": "#/definitions/applies" },
+        "hive": {
+          "enum": ["SOFTWARE", "SYSTEM", "DEFAULT", "DEFAULTUSER"],
+          "description": "DEFAULTUSER is Users\\Default\\NTUSER.DAT, which every newly created profile inherits, including the first one. That is how an HKCU tweak is applied offline."
+        },
+        "key": { "type": "string", "minLength": 1 },
+        "value": { "type": "string" },
+        "kind": { "enum": ["dword", "qword", "string", "expandstring", "multistring", "binary"] },
+        "data": { "type": ["integer", "string", "array", "boolean"] }
+      }
+    },
+
+    "registryDeleteEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "action", "phase", "tier", "reason", "applies", "hive", "key"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "type": { "const": "registry" },
+        "action": { "const": "delete" },
+        "phase": { "$ref": "#/definitions/phase" },
+        "tier": { "$ref": "#/definitions/tier" },
+        "reason": { "$ref": "#/definitions/reason" },
+        "applies": { "$ref": "#/definitions/applies" },
+        "hive": { "enum": ["SOFTWARE", "SYSTEM", "DEFAULT", "DEFAULTUSER"] },
+        "key": { "type": "string", "minLength": 1 },
+        "value": {
+          "type": "string",
+          "description": "Omit to delete the whole key; supply to delete just this value."
+        }
+      }
+    },
+
+    "serviceEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "phase", "tier", "reason", "applies", "name", "start"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "type": { "const": "service" },
+        "phase": { "$ref": "#/definitions/phase" },
+        "tier": { "$ref": "#/definitions/tier" },
+        "reason": { "$ref": "#/definitions/reason" },
+        "applies": { "$ref": "#/definitions/applies" },
+        "name": { "type": "string", "minLength": 1 },
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "0 boot, 1 system, 2 automatic, 3 manual, 4 disabled. The boot-critical deny-list in Catalog.psm1 rejects 4 for services that must start, regardless of tier."
+        }
+      }
+    },
+
+    "appxEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "phase", "tier", "reason", "applies", "packageFamily"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "type": { "const": "appx" },
+        "phase": { "$ref": "#/definitions/phase" },
+        "tier": { "$ref": "#/definitions/tier" },
+        "reason": { "$ref": "#/definitions/reason" },
+        "applies": { "$ref": "#/definitions/applies" },
+        "packageFamily": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Matched against DisplayName of provisioned packages. Wildcards allowed, for example Microsoft.BingNews*."
+        }
+      }
+    },
+
+    "capabilityEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "phase", "tier", "reason", "applies", "name"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "type": { "const": "capability" },
+        "phase": { "$ref": "#/definitions/phase" },
+        "tier": { "$ref": "#/definitions/tier" },
+        "reason": { "$ref": "#/definitions/reason" },
+        "applies": { "$ref": "#/definitions/applies" },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Feature on Demand name as reported by Get-WindowsCapability. Wildcards allowed. Re-adding a removed capability later needs the full checkpoint chain plus the target cumulative update."
+        }
+      }
+    },
+
+    "featureEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "phase", "tier", "reason", "applies", "name", "state"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "type": { "const": "feature" },
+        "phase": { "$ref": "#/definitions/phase" },
+        "tier": { "$ref": "#/definitions/tier" },
+        "reason": { "$ref": "#/definitions/reason" },
+        "applies": { "$ref": "#/definitions/applies" },
+        "name": { "type": "string", "minLength": 1 },
+        "state": { "enum": ["enable", "disable"] }
+      }
+    }
+  }
+}

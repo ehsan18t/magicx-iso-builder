@@ -1,0 +1,215 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "magicx-iso-builder config",
+  "description": "The whole build is driven from this file. Nothing here names a Windows build number: the builder detects the image build and edition list by inspecting the source ISO.",
+  "type": "object",
+  "required": ["source", "output", "editions", "catalog"],
+  "additionalProperties": false,
+
+  "properties": {
+    "$schema": { "type": "string" },
+
+    "source": {
+      "type": "object",
+      "required": ["isoPath"],
+      "additionalProperties": false,
+      "properties": {
+        "isoPath": { "type": "string", "minLength": 1 },
+        "sha256": {
+          "type": ["string", "null"],
+          "description": "Optional. When set, preflight verifies the source ISO against it before doing anything else."
+        }
+      }
+    },
+
+    "output": {
+      "type": "object",
+      "required": ["directory"],
+      "additionalProperties": false,
+      "properties": {
+        "directory": { "type": "string", "minLength": 1 },
+        "isoName": { "type": "string", "minLength": 1 },
+        "volumeLabel": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "UDF volume label. Over 32 characters and oscdimg truncates it."
+        }
+      }
+    },
+
+    "editions": {
+      "type": "object",
+      "required": ["keep"],
+      "additionalProperties": false,
+      "properties": {
+        "keep": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Edition names exactly as Get-WindowsImage reports them, for example \"Windows 11 Pro\". Preflight fails and lists the available editions if one is not found."
+        }
+      }
+    },
+
+    "updates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "directory": { "type": "string", "minLength": 1 },
+        "required": {
+          "type": "boolean",
+          "description": "When true, a build with no cumulative update in the drop folder fails at preflight instead of quietly producing an unpatched ISO."
+        },
+        "applyDotNet": { "type": "boolean" },
+        "applySafeOsDynamicUpdate": { "type": "boolean" },
+        "applySetupDynamicUpdate": { "type": "boolean" }
+      }
+    },
+
+    "catalog": {
+      "type": "object",
+      "required": ["profile"],
+      "additionalProperties": false,
+      "properties": {
+        "directory": { "type": "string", "minLength": 1 },
+        "profile": { "type": "string", "minLength": 1 },
+        "include": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Entry ids force-enabled regardless of the profile's tier selection."
+        },
+        "exclude": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Entry ids force-disabled. Wins over include."
+        }
+      }
+    },
+
+    "languages": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "keep": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Locales to retain, for example [\"en-US\"]. Everything else is removed. Re-adding a language pack later needs the full checkpoint chain plus the target cumulative update, so trim deliberately."
+        },
+        "removeOthers": { "type": "boolean" }
+      }
+    },
+
+    "packaging": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": ["wim-max", "esd", "auto"],
+          "description": "wim-max keeps the result mountable and re-serviceable. esd is smaller but cannot be mounted at all, by anyone, ever again."
+        },
+        "splitOverGb": {
+          "type": ["number", "null"],
+          "minimum": 1,
+          "description": "Split the exported image into .swm when it exceeds this size. The 4 GB limit is FAT32, so it applies to USB media rather than the ISO itself. Null disables splitting."
+        }
+      }
+    },
+
+    "winre": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "service": {
+          "type": "boolean",
+          "description": "Mount winre.wim, apply the Safe OS dynamic update, clean it with /ResetBase /Defer, export it back. Keeps Reset This PC and startup repair working."
+        }
+      }
+    },
+
+    "cleanup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "startComponentCleanup": { "type": "boolean" },
+        "resetBase": {
+          "type": "boolean",
+          "description": "Removes all superseded components. Integrated updates then cannot be uninstalled on the target; future updates are unaffected. This is where most of the size reduction comes from."
+        }
+      }
+    },
+
+    "unattend": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "locale": { "type": "string" },
+        "inputLocale": { "type": "string" },
+        "timeZone": { "type": "string" },
+        "localAccount": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "displayName": { "type": "string" },
+            "group": { "type": "string" },
+            "password": {
+              "type": ["string", "null"],
+              "description": "Written into Autounattend.xml in clear text on the ISO. Leave null unless you accept that."
+            }
+          }
+        },
+        "skipPrivacyPages": { "type": "boolean" },
+        "skipOneDriveSetup": { "type": "boolean" },
+        "bypassHardwareChecks": {
+          "type": "boolean",
+          "description": "TPM, Secure Boot, RAM and CPU checks, via the windowsPE pass. Off by default: this is a support-posture choice, not a debloat one."
+        },
+        "hideOemProductKeyPage": { "type": "boolean" }
+      }
+    },
+
+    "postInstall": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "writeSetupComplete": {
+          "type": "boolean",
+          "description": "Also write SetupComplete.cmd as a secondary path for installs done without the unattend file. Nothing load-bearing depends on it: it is disabled under an OEM product key except on Enterprise editions."
+        },
+        "logPath": { "type": "string" }
+      }
+    },
+
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workDirectory": { "type": "string", "minLength": 1 },
+        "resume": {
+          "type": "boolean",
+          "description": "Skip stages whose declared inputs are unchanged and whose outputs still exist."
+        },
+        "minimumFreeGb": { "type": "number", "minimum": 1 },
+        "adkPath": {
+          "type": ["string", "null"],
+          "description": "Override ADK discovery. Null autodetects, preferring the ADK DISM over the in-box one."
+        }
+      }
+    },
+
+    "verify": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "offlineAssertions": {
+          "type": "boolean",
+          "description": "Re-mount the exported image read-only and assert every applied entry actually landed. A mismatch fails the build."
+        },
+        "failOnAssertionMismatch": { "type": "boolean" }
+      }
+    }
+  }
+}
