@@ -198,4 +198,4 @@ function Assert-RepackedMedia {
     }
 }
 
-Export-ModuleMember -Function Assert-RepackedMedia, Get-MediaTreeManifest, Assert-MediaTreeMatchesExpected, Assert-MediaTreeMatches
+Export-ModuleMember -Function Assert-X64BootCatalog, Assert-RepackedMedia, Get-MediaTreeManifest, Assert-MediaTreeMatchesExpected, Assert-MediaTreeMatches
