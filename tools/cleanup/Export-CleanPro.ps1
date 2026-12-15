@@ -6,29 +6,19 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+Import-Module (Join-Path $PSScriptRoot 'CleanupHost.psm1') -DisableNameChecking
+
+Assert-CleanupPath -Path $SourceIso
 $source = Get-Item -LiteralPath $SourceIso -Force
 if ($source.PSIsContainer -or $source.Extension -ne '.iso') { throw 'Supply a stock ISO.' }
-if ($WorkRoot -notmatch '^[A-Za-z]:\\' -or (Test-Path -LiteralPath $WorkRoot)) {
-    throw 'Use a new absolute local staging path.'
-}
-$parent = Get-Item -LiteralPath ([IO.Path]::GetDirectoryName($WorkRoot)) -Force
-if (-not $parent.PSIsContainer -or ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-    throw 'The build parent must be a local directory, not a junction.'
-}
-$drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($parent.FullName))
-if ($drive.DriveType -ne 'Fixed' -or $drive.DriveFormat -ne 'NTFS' -or
-    $drive.AvailableFreeSpace -lt ([Math]::Max([long](55GB),[long](6 * $source.Length)))) {
-    throw 'Use a local NTFS drive with adequate free space.'
-}
+Assert-CleanupPath -Path $WorkRoot -NewDirectory -RequiredBytes ([Math]::Max([long](55GB), [long](6 * $source.Length)))
 if ((Get-DiskImage -ImagePath $source.FullName).Attached) { throw 'Source already mounted.' }
 if ((Get-FileHash -LiteralPath $source.FullName -Algorithm SHA256).Hash -ne $Sha256) {
     throw 'Source SHA-256 mismatch.'
 }
 $disk = Mount-DiskImage -ImagePath $source.FullName -StorageType ISO -Access ReadOnly -PassThru
 try {
-    $v = @(Get-Volume -DiskImage $disk)
-    if ($v.Count -ne 1 -or $v[0].DriveLetter -notmatch '^[a-z]$') { throw 'No unique media volume.' }
-    $root = '{0}:\' -f $v[0].DriveLetter
+    $root = Get-MountedIsoRoot -Disk $disk
     $images = @(Get-ChildItem -LiteralPath ($root+'sources') -File -Force |
         Where-Object { $_.Name -match '^install\d*\.(wim|esd|swm)$' })
     if ($images.Count -ne 1 -or $images[0].Name -ne 'install.wim') { throw 'Expected one install.wim.' }
@@ -77,10 +67,13 @@ try {
         Version = [string]$info.Version; ExportBytes = (Get-Item -LiteralPath $base).Length
         ExportSHA256 = (Get-FileHash -LiteralPath $base -Algorithm SHA256).Hash
     }
-    $json = $receipt | ConvertTo-Json
-    $json | Set-Content -LiteralPath (Join-Path $WorkRoot 'export.json') -Encoding UTF8
-    Write-Host $json
 }
 finally {
     Dismount-DiskImage -InputObject $disk | Out-Null
 }
+if ((Get-FileHash -LiteralPath $source.FullName -Algorithm SHA256).Hash -ne $Sha256) {
+    throw 'Source SHA-256 changed during export.'
+}
+$json = $receipt | ConvertTo-Json
+$json | Set-Content -LiteralPath (Join-Path $WorkRoot 'export.json') -Encoding UTF8
+Write-Host $json
