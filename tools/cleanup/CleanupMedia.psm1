@@ -148,13 +148,22 @@ function New-VerifiedCleanupIso {
     if ((Get-FileHash -LiteralPath $SourceIso -Algorithm SHA256).Hash -ne $Sha256) {
         throw 'Original ISO changed during processing.'
     }
+    $featurePath = Join-Path $WorkRoot 'components.json'
+    $removedCapabilities = @()
+    $storeCleaned = $false
+    if (Test-Path -LiteralPath $featurePath -PathType Leaf) {
+        $features = Get-Content -LiteralPath $featurePath -Raw | ConvertFrom-Json
+        $removedCapabilities = @($features.RemovedCapabilities)
+        $storeCleaned = $features.ComponentCleanup
+    }
     $hash = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash
     [IO.File]::Move($candidate, $OutputPath)
     [pscustomobject]@{
         Path=$OutputPath; Sha256=$hash; Bytes=$length; OriginalBytes=$export.SourceLength
         SavedBytes=($export.SourceLength - $length); Edition='Windows 11 Pro'; Version=$export.Version
         Payload=$name; PayloadBytes=$payload.PayloadBytes; FilesChecked=$expected.Count
-        RemovedApps=$service.Removed; BootTested=$false
+        RemovedApps=$service.Removed; RemovedCapabilities=$removedCapabilities
+        ComponentCleanup=$storeCleaned; BootTested=$false
     }
 }
 

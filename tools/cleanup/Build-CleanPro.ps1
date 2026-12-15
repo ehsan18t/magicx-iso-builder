@@ -15,8 +15,9 @@ param(
     [Parameter(Mandatory)] [string] $WorkRoot,
     [Parameter(Mandatory)] [string] $OutputPath,
     [ValidatePattern('^[A-Za-z0-9_.-]{1,32}$')] [string] $VolumeLabel = 'MAGICX_X64FRE',
-    [ValidateSet('Esd','Wim')] [string] $Format = 'Esd',
-    [string[]] $RemoveApp,
+    [ValidateSet('Esd','Wim')] [string] $Format = 'Wim',
+    [Parameter(Mandatory, ParameterSetName='Selected')] [string[]] $RemoveApp,
+    [Parameter(Mandatory, ParameterSetName='AllOptional')] [switch] $AllOptionalApps,
     [string[]] $RemoveCapability = @(),
     [string] $OscdimgPath
 )
@@ -42,7 +43,7 @@ if ($OscdimgPath) {
         throw 'Use a Microsoft signed Oscdimg tool, or omit the path to use Windows IMAPI.'
     }
 }
-if (-not $PSBoundParameters.ContainsKey('RemoveApp')) { $RemoveApp = @(Get-CleanupAllowList) }
+if ($AllOptionalApps) { $RemoveApp = @(Get-CleanupAllowList) }
 $allow = @(Get-CleanupAllowList)
 $capabilityMap = Get-CleanupCapabilityMap
 if (-not $RemoveApp.Count -or @($RemoveApp | Where-Object { $_ -cnotin $allow }).Count -or
