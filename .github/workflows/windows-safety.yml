@@ -1,0 +1,54 @@
+name: Native Windows safety checks
+
+on:
+  push:
+    branches: [safe-repack]
+
+permissions: {}
+
+jobs:
+  powershell-51:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - name: Check out only the tested public revision
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_SHA -notmatch '\A[0-9a-f]{40}\z') { throw 'Unexpected commit ID.' }
+          git init --quiet
+          if ($LASTEXITCODE -ne 0) { throw 'Git init failed.' }
+          git -c credential.helper= fetch --quiet --no-tags --depth 1 https://github.com/ehsan18t/magicx-iso-builder.git $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'Public fetch failed.' }
+          git checkout --quiet --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0 -or (git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Unexpected checkout.' }
+      - name: Parse with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSEdition -ne 'Desktop' -or $PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1) {
+            throw "Expected Windows PowerShell 5.1, got $($PSVersionTable.PSVersion)."
+          }
+          Write-Host "Windows PowerShell $($PSVersionTable.PSVersion) at $env:GITHUB_SHA"
+          & .\tests\Invoke-Gates.ps1 -Gate Parse
+          if ($LASTEXITCODE -ne 0) { throw 'Native parse gate failed.' }
+      - name: Run only the synthetic, nonservicing fixtures
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $zip = Join-Path $env:RUNNER_TEMP 'pester-5.7.1.zip'
+          $moduleRoot = Join-Path $env:RUNNER_TEMP 'magicx-modules'
+          $module = Join-Path $moduleRoot 'Pester\5.7.1'
+          $sha = '4d996a48dd94816d26b4e9e6935ae8e6ccbc19f8390ea3826345f121e1ce2ae7cce16369b517c190cead05ebff03123f8266abbd355604add5f129c24dcf2802'
+          Invoke-WebRequest -Uri 'https://cdn.powershellgallery.com/packages/pester.5.7.1.nupkg' -UseBasicParsing -OutFile $zip
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA512).Hash -ine $sha) { throw 'Unexpected Pester package checksum.' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $module
+          $env:PSModulePath = $moduleRoot + [IO.Path]::PathSeparator + $env:PSModulePath
+          Import-Module (Join-Path $module 'Pester.psd1') -Force
+          $names = 'Invoke-Gates', 'RepackEntry', 'RepackPlan', 'IsoMaster', 'IsoVerification'
+          $tests = $names | ForEach-Object { Join-Path 'tests' "$_.Tests.ps1" }
+          $run = Invoke-Pester -Path $tests -PassThru -Output Detailed
+          if ($run.Result -ne 'Passed' -or $run.PassedCount -le 0 -or $run.SkippedCount -ne 0) {
+            throw 'Required native safety fixture failed, did not execute, or was skipped.'
+          }
