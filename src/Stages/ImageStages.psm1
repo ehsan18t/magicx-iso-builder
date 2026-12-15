@@ -42,13 +42,16 @@ function Get-SourceImagePath {
     [OutputType([string])]
     param([Parameter(Mandatory)] [string] $MediaPath)
 
-    foreach ($name in @('install.wim', 'install.esd')) {
-        $candidate = Join-Path $MediaPath "sources\$name"
-        if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+    $sources = Join-Path $MediaPath 'sources'
+    if (-not (Test-Path -LiteralPath $sources -PathType Container)) {
+        throw "No sources folder found in '$MediaPath'."
     }
-
-    throw ("No install.wim or install.esd found under '$MediaPath\sources'. " +
-        'The source ISO does not look like Windows installation media.')
+    $payloads = @(Get-ChildItem -LiteralPath $sources -Force -File |
+            Where-Object { $_.Name -in 'install.wim', 'install.esd' -or $_.Name -like 'install*.swm' })
+    if ($payloads.Count -ne 1 -or $payloads[0].Extension -notin '.wim', '.esd') {
+        throw "Expected one install.wim or install.esd in '$sources'. Split or ambiguous media is unsupported."
+    }
+    return $payloads[0].FullName
 }
 
 function Invoke-RobocopyMirror {
@@ -127,18 +130,28 @@ function New-ExtractIsoStage {
             New-Item -ItemType Directory -Path $media -Force | Out-Null
         }
 
-        Write-Host "    mounting $iso"
-        $image = Mount-DiskImage -ImagePath $iso -StorageType ISO -PassThru -ErrorAction Stop
+        if ((Get-DiskImage -ImagePath $iso -ErrorAction Stop).Attached) {
+            throw "Source ISO is already attached: $iso. Dismount it before building."
+        }
+
+        Write-Host "    mounting $iso read-only"
+        $image = Mount-DiskImage -ImagePath $iso -StorageType ISO -Access ReadOnly -PassThru -ErrorAction Stop
         try {
-            $volume = Get-Volume -DiskImage $image -ErrorAction Stop
-            $driveRoot = '{0}:\' -f $volume.DriveLetter
+            $volumes = @(Get-Volume -DiskImage $image -ErrorAction Stop)
+            if ($volumes.Count -ne 1 -or $volumes[0].DriveLetter -notmatch '^[A-Z]$') {
+                throw 'The mounted source ISO does not expose one drive letter.'
+            }
+            $driveRoot = '{0}:\' -f $volumes[0].DriveLetter
             Write-Host "    copying $driveRoot to $media"
             Invoke-RobocopyMirror -Source $driveRoot -Destination $media
+            if ($Context.ContainsKey('VerifyCopy') -and $Context.VerifyCopy) {
+                & $Context.VerifyCopy $driveRoot $media $Context
+            }
         }
         finally {
             # Always dismount: a leaked ISO mount survives the process and confuses the
             # next run, which sees a drive letter that is no longer the image it expects.
-            Dismount-DiskImage -ImagePath $iso -ErrorAction SilentlyContinue | Out-Null
+            Dismount-DiskImage -InputObject $image -ErrorAction Stop | Out-Null
         }
 
         Clear-ReadOnlyAttribute -Path $media
