@@ -172,6 +172,11 @@ Describe 'Resolve-BuildPath' {
             Should -Be 'C:\isos\win11.iso'
     }
 
+    It 'does not resolve a drive-relative name against ambient process state' {
+        { Resolve-BuildPath -Path 'C:source.iso' -BaseDirectory (Join-Path $TestDrive 'project') } |
+            Should -Throw '*drive-relative*'
+    }
+
     It 'does not require the path to exist yet' {
         $base = Join-Path $TestDrive 'project'
 
@@ -233,11 +238,12 @@ Describe 'Import-CatalogProfile' {
             Should -Throw -ExpectedMessage '*safe*'
     }
 
-    It 'rejects a profile with no tiers, which would silently apply nothing' {
+    It 'preserves an explicitly empty tier list without a hidden default' {
         $dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
         Write-ProfileFile -Directory $dir -Name 'empty' -Tiers @() | Out-Null
 
-        { Import-CatalogProfile -ProfilesDirectory $dir -Name 'empty' } | Should -Throw
+        $p = Import-CatalogProfile -ProfilesDirectory $dir -Name 'empty'
+        $p.Tiers.Count | Should -Be 0
     }
 }
 

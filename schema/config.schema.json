@@ -17,7 +17,7 @@
         "isoPath": { "type": "string", "minLength": 1 },
         "sha256": {
           "type": ["string", "null"],
-          "description": "Optional. When set, preflight verifies the source ISO against it before doing anything else."
+          "description": "Required for RepackOnly. Use the published SHA-256 of the official source ISO."
         }
       }
     },
@@ -46,7 +46,7 @@
           "type": "array",
           "minItems": 1,
           "items": { "type": "string", "minLength": 1 },
-          "description": "Edition names exactly as Get-WindowsImage reports them, for example \"Windows 11 Pro\". Preflight fails and lists the available editions if one is not found."
+          "description": "Edition names exactly as Get-WindowsImage reports them, for example \"Windows 11 Pro\". Config preview checks only selector format. Image inventory is checked separately. Use * alone to request all editions."
         }
       }
     },
@@ -58,7 +58,7 @@
         "directory": { "type": "string", "minLength": 1 },
         "required": {
           "type": "boolean",
-          "description": "When true, a build with no cumulative update in the drop folder fails at preflight instead of quietly producing an unpatched ISO."
+          "description": "Whether the requested custom build requires an applicable cumulative update. Config preview does not inspect packages."
         },
         "applyDotNet": { "type": "boolean" },
         "applySafeOsDynamicUpdate": { "type": "boolean" },
@@ -76,12 +76,12 @@
         "include": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Entry ids force-enabled regardless of the profile's tier selection."
+          "description": "Known entry IDs explicitly selected, overriding profile choices. An ID cannot also appear in catalog.exclude."
         },
         "exclude": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Entry ids force-disabled. Wins over include."
+          "description": "Known entry IDs explicitly excluded, overriding profile choices. An ID cannot also appear in catalog.include."
         }
       }
     },
@@ -105,8 +105,9 @@
       "additionalProperties": false,
       "properties": {
         "mode": {
+          "type": "string",
           "enum": ["wim-max", "esd", "auto"],
-          "description": "wim-max keeps the result mountable and re-serviceable. esd is smaller but cannot be mounted at all, by anyone, ever again."
+          "description": "Requested output format for a custom build. ESD and WIM splitting cannot be requested together. RepackOnly retains the original payload format."
         },
         "splitOverGb": {
           "type": ["number", "null"],

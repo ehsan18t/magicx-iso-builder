@@ -17,11 +17,24 @@ Copy-Item .\config.example.json .\repack-test.json
 .\Build-Iso.ps1 -Config .\repack-test.json -RepackOnly
 ```
 
-Repack preflight checks the specified source hash, paths, new output destination, disk-space estimates and Oscdimg location. It does not create a workspace, mount a disk, change host DISM state, inspect the edition list or validate boot behavior. Without `-RepackOnly`, preflight validates the config and catalog files only and reports that custom builds are unavailable.
+Repack preflight checks the specified source hash, paths, new output destination, disk-space estimates and Oscdimg location. It does not create a workspace, mount a disk, change host DISM state, inspect the edition list or validate boot behavior. Without `-RepackOnly`, preflight resolves configuration and catalog choices only; see **Custom config preview** below.
 
 The repack mounts the source read-only, checks copied files against the source, masters to a private candidate, and checks both its boot catalog and the repacked file inventory, lengths, and SHA-256 hashes. It publishes only after these checks pass and never replaces an existing output. An unchanged payload is not a bit-for-bit identical ISO: the container is mastered anew. Changes to editions, provisioning, Windows servicing, and Setup are deliberately not applied in this mode and are reported as such.
 
 Boot the untouched ISO and the repack in the same disposable UEFI guest with Secure Boot and TPM 2.0. Verify Setup reaches the expected edition/disk selection and then boots a clean installation before trusting the repack. A boot catalog is not a successful boot test. Do not use this branch as proof of an installable custom image.
+
+## Custom config preview
+
+```powershell
+.\Build-Iso.ps1 -Config .\config.json -PreflightOnly
+.\Build-Iso.ps1 -Config .\config.json -PreflightOnly -PlanJson
+```
+
+The preview reads your config and lists the keys that used defaults. Profile tiers are defaults; profile include/exclude choices override tiers, and explicit config choices override the profile. Unknown IDs, repeat IDs, or contradictory choices in the same list layer stop the preview. An explicit empty profile tier list selects no tier automatically; explicit IDs can still be selected.
+
+`planned` means selected by configuration, not applicable or applied. `skipped` includes the selection reason. Unsupported customization groups are marked `unavailable`. The report contains no unattended credentials, raw catalog commands or registry values. It does not mount media, write an ISO, verify the installed languages or claim that any change was applied.
+
+Before restoring custom writes, check the target edition, exact package identities, package applicability, supported option direction and the image's configured default UI language. This checkpoint rejects a language plan that would leave none of the recognized client language packs and never interprets an optional feature operation as capability removal.
 
 ## Customization status
 

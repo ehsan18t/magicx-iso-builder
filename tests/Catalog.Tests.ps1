@@ -240,3 +240,77 @@ Describe 'Select-CatalogEntries' {
         $r.Count | Should -Be 0
     }
 }
+
+Describe 'Resolve-CatalogSelection' {
+    BeforeEach {
+        $entries = @(
+            (New-RegEntry -Id 'reg-first' -MinBuild 26100),
+            (New-RegEntry -Id 'reg-second' -Tier 'moderate'),
+            (New-RegEntry -Id 'reg-third' -Tier 'aggressive' -Phase 'postinstall'),
+            (New-RegEntry -Id 'reg-fourth' -Tier 'safe')
+        )
+        $preset = @{ Tiers = @('safe'); Include = @('reg-second'); Exclude = @('reg-first') }
+    }
+
+    It 'resolves config over profile over tier and keeps image checks separate' {
+        $plan = Resolve-CatalogSelection -Entries $entries -Profile $preset -Include @('reg-third','REG-FIRST') -Exclude 'reg-second'
+        $plan.Decisions.Id -join ',' | Should -Be 'reg-first,reg-second,reg-third,reg-fourth'
+        $plan.Selected.id -join ',' | Should -Be 'reg-first,reg-third,reg-fourth'
+        $plan.Include -join ',' | Should -Be 'reg-first,reg-third'
+        $plan.Exclude -join ',' | Should -Be 'reg-second'
+        $plan.Decisions[0].Reason | Should -Be 'catalog.include overrides profile.exclude'
+        $plan.Decisions[1].Reason | Should -Be 'catalog.exclude overrides profile.include'
+        $plan.Decisions[2].Phase | Should -Be 'postinstall'
+        $plan.Decisions[3].Reason | Should -BeLike '*includes tier*safe*'
+        @($plan.Decisions | Where-Object { $_.Applicability -ne 'unverified' }).Count | Should -Be 0
+
+        $actual = @(Select-CatalogEntries -Entries $entries -Tiers $preset.Tiers -Include $plan.Include -Exclude $plan.Exclude -ImageBuild 22631 -Edition 'Home' -Phase offline)
+        $actual.id -join ',' | Should -Be 'reg-fourth'
+    }
+
+    It 'preserves profile exceptions not overridden by config' {
+        $plan = Resolve-CatalogSelection -Entries $entries -Profile $preset
+        $plan.Selected.id -join ',' | Should -Be 'reg-second,reg-fourth'
+        $plan.Decisions[0].Reason | Should -Be 'profile.exclude'
+        $plan.Decisions[1].Reason | Should -Be 'profile.include'
+        $plan.Decisions[2].Selected | Should -BeFalse
+    }
+
+    It 'rejects a bad config reference even when the tier omits that id' {
+        { Resolve-CatalogSelection -Entries $entries -Profile $preset -Exclude 'reg-thrid' } |
+            Should -Throw '*Unknown*reg-thrid*catalog.exclude*'
+        { Resolve-CatalogSelection -Entries $entries -Profile $preset -Include 'reg-first','REG-FIRST' } |
+            Should -Throw '*Duplicate*REG-FIRST*catalog.include*'
+        { Resolve-CatalogSelection -Entries $entries -Profile $preset -Include 'reg-second' -Exclude 'REG-SECOND' } |
+            Should -Throw '*Conflicting*REG-SECOND*catalog.include*catalog.exclude*'
+    }
+
+    It 'rejects errors in the profile rather than hiding them under config overrides' {
+        $preset.Include = @('reg-stale')
+        { Resolve-CatalogSelection -Entries $entries -Profile $preset } |
+            Should -Throw '*Unknown*reg-stale*profile.include*'
+        $preset.Include = @('REG-FIRST')
+        { Resolve-CatalogSelection -Entries $entries -Profile $preset -Exclude 'reg-first' } |
+            Should -Throw '*Conflicting*reg-first*profile.include*profile.exclude*'
+        $preset.Include = @()
+        $preset.Exclude = @('reg-first', 'REG-FIRST')
+        { Resolve-CatalogSelection -Entries $entries -Profile $preset -Include 'reg-first' } |
+            Should -Throw '*Duplicate*REG-FIRST*profile.exclude*'
+    }
+
+    It 'rejects unrecognized or repeated risk tiers' {
+        $preset.Tiers = @('safe', 'modrate')
+        { Resolve-CatalogSelection -Entries $entries -Profile $preset } | Should -Throw '*Unknown*modrate*'
+        $preset.Tiers = @('safe', 'SAFE')
+        { Resolve-CatalogSelection -Entries $entries -Profile $preset } | Should -Throw '*Duplicate*SAFE*'
+    }
+
+    It 'preserves list shapes when no entries are selected' {
+        $preset.Include = @()
+        $preset.Exclude = @('reg-first', 'reg-fourth')
+        $plan = Resolve-CatalogSelection -Entries $entries -Profile $preset
+        $plan.Selected.Length | Should -Be 0
+        $plan.Include.Length | Should -Be 0
+        $plan.Decisions.Length | Should -Be 4
+    }
+}

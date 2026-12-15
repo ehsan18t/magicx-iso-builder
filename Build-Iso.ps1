@@ -9,6 +9,9 @@
     Read and validate settings without creating directories, mounting media or changing the host.
     Combine with RepackOnly to check the source hash, destination, space and ADK.
 
+.PARAMETER PlanJson
+    Print the custom config preview as JSON. Requires PreflightOnly without RepackOnly.
+
 .PARAMETER RepackOnly
     Explicit verification baseline: keep all editions and original media files. Does not
     apply servicing, catalog changes, unattended setup, or resume from existing work.
@@ -19,11 +22,15 @@
 param(
     [string] $Config = (Join-Path $PSScriptRoot 'config.json'),
     [switch] $PreflightOnly,
-    [switch] $RepackOnly
+    [switch] $RepackOnly,
+    [switch] $PlanJson
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+if ($PlanJson -and (-not $PreflightOnly -or $RepackOnly)) {
+    throw '-PlanJson requires -PreflightOnly without -RepackOnly.'
+}
 
 $lib = Join-Path $PSScriptRoot 'src\Lib'
 foreach ($module in 'BuildConfig', 'Catalog') {
@@ -34,7 +41,9 @@ if (-not (Test-Path -LiteralPath $Config -PathType Leaf)) {
 }
 
 $configFile = Get-Item -LiteralPath $Config
-$settings = Import-BuildConfig -Path $configFile.FullName -SchemaPath (Join-Path $PSScriptRoot 'schema\config.schema.json')
+$defaultsUsed = [Collections.Generic.List[string]]::new()
+$settings = Import-BuildConfig -Path $configFile.FullName -SchemaPath (Join-Path $PSScriptRoot 'schema\config.schema.json') `
+    -DefaultedKeys $defaultsUsed
 $settings = Resolve-BuildConfigPath -Config $settings -BaseDirectory $configFile.DirectoryName
 
 if (-not $RepackOnly) {
@@ -47,8 +56,19 @@ if (-not $RepackOnly) {
         -Name ([string]$settings['catalog']['profile'])
     $catalog = @(Import-Catalog -Directory ([string]$settings['catalog']['directory']) `
             -SchemaPath (Join-Path $PSScriptRoot 'schema\catalog.schema.json'))
-    Write-Host "Config and catalog files parsed and validated against their schemas: profile '$($profile.Name)', $($catalog.Count) entries."
-    Write-Host 'Custom build unavailable in this checkpoint. No edition, package or tweak was checked against an image or applied.'
+    Import-Module (Join-Path $lib 'ConfigPreview.psm1') -DisableNameChecking
+    $preview = New-CustomConfigPreview -Settings $settings -CatalogProfile $profile -Entries $catalog `
+        -DefaultsUsed $defaultsUsed.ToArray()
+    if ($PlanJson) {
+        $preview | ConvertTo-Json -Depth 10
+    }
+    else {
+        Write-Host ("Config preview: profile '{0}', {1} catalog choices planned, {2} skipped, {3} unavailable." -f `
+                $preview.Catalog.Profile, $preview.Catalog.Planned, $preview.Catalog.Skipped, $preview.Catalog.Unavailable)
+        if ($preview.DefaultsUsed.Count) { Write-Host ("Defaults used: " + ($preview.DefaultsUsed -join ', ')) }
+        Write-Host 'Custom build unavailable in this checkpoint. No image was checked, no operation applied or verified.'
+        Write-Host 'Use -PlanJson with -PreflightOnly to see every selector result and reason.'
+    }
     exit 0
 }
 

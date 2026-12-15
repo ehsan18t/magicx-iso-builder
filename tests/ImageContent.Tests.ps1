@@ -134,6 +134,19 @@ Describe 'Resolve-CapabilityRemovalPlan' {
         $plan.Remove[0].Capability.Name | Should -Be 'MathRecognizer~~~~0.0.1.0'
     }
 
+    It 'refuses feature <state> even when the name matches an installed capability' -TestCases @(
+        @{ state = 'enable' }
+        @{ state = 'disable' }
+    ) {
+        param($state)
+        $entry = New-CapabilityEntry -Id 'custom.math' -Name 'MathRecognizer*'
+        $entry.type = 'feature'
+        $entry.state = $state
+
+        { Resolve-CapabilityRemovalPlan -Capabilities $script:Caps -Entries @($entry) } |
+            Should -Throw "*custom.math*$state*not supported*"
+    }
+
     It 'treats a capability that is already absent as not applicable' {
         # NotPresent means there is nothing to remove. Calling DISM anyway just produces
         # a failure that means nothing.
@@ -177,10 +190,10 @@ Describe 'Resolve-LanguageRemovalPlan' {
 
     BeforeAll {
         $script:Packages = @(
-            [pscustomobject]@{ PackageName = 'Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~en-US~10.0.26100.1' }
-            [pscustomobject]@{ PackageName = 'Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~fr-FR~10.0.26100.1' }
-            [pscustomobject]@{ PackageName = 'Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~de-DE~10.0.26100.1' }
-            [pscustomobject]@{ PackageName = 'Package_for_KB5000000~31bf3856ad364e35~amd64~~10.0.1.0' }
+            [pscustomobject]@{ PackageName = 'Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~en-US~10.0.26100.1'; PackageState = 'Installed' }
+            [pscustomobject]@{ PackageName = 'Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~fr-FR~10.0.26100.1'; PackageState = 'Installed' }
+            [pscustomobject]@{ PackageName = 'Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~de-DE~10.0.26100.1'; PackageState = 'Installed' }
+            [pscustomobject]@{ PackageName = 'Package_for_KB5000000~31bf3856ad364e35~amd64~~10.0.1.0'; PackageState = 'Installed' }
         )
     }
 
@@ -213,6 +226,49 @@ Describe 'Resolve-LanguageRemovalPlan' {
 
     It 'plans nothing when every language is kept' {
         $plan = Resolve-LanguageRemovalPlan -Packages $script:Packages -Keep @('en-US', 'fr-FR', 'de-DE')
+
+        @($plan.Remove).Count | Should -Be 0
+    }
+
+    It 'refuses to remove the only language pack when no requested locale is present' {
+        { Resolve-LanguageRemovalPlan -Packages @($script:Packages[1]) -Keep @('en-US') } |
+            Should -Throw '*languages.keep*en-US*'
+    }
+
+    It 'does not count a feature or a staged pack as a retained display language' {
+        $packages = @(
+            $script:Packages[1]
+            [pscustomobject]@{ PackageName = 'Microsoft-Windows-LanguageFeatures-Basic-en-US-Package~token~amd64~~1'; PackageState = 'Installed' }
+            @{ PackageName = $script:Packages[0].PackageName; PackageState = 'Staged' }
+        )
+        { Resolve-LanguageRemovalPlan -Packages $packages -Keep @('en-US') } |
+            Should -Throw '*languages.keep*en-US*'
+    }
+
+    It 'does not use a pack with unknown state to justify removing the sole installed pack' {
+        $packages = @(
+            $script:Packages[1]
+            [pscustomobject]@{ PackageName = $script:Packages[0].PackageName }
+        )
+
+        { Resolve-LanguageRemovalPlan -Packages $packages -Keep @('en-US') } |
+            Should -Throw '*languages.keep*en-US*'
+    }
+
+    It 'does not remove an unkept pack whose state is unknown' {
+        $packages = @(
+            $script:Packages[0]
+            @{ PackageName = $script:Packages[1].PackageName }
+            [pscustomobject]@{ PackageName = $script:Packages[2].PackageName; PackageState = $null }
+        )
+        $plan = Resolve-LanguageRemovalPlan -Packages $packages -Keep @('en-US')
+
+        @($plan.Remove).Count | Should -Be 0
+    }
+
+    It 'leaves a neutral-only inventory alone without requiring a keep match' {
+        $neutral = [pscustomobject]@{ PackageName = 'Microsoft-Windows-Client-LanguagePack-Package~token~amd64~neutral~1'; PackageState = 'Installed' }
+        $plan = Resolve-LanguageRemovalPlan -Packages @($neutral) -Keep @('en-US')
 
         @($plan.Remove).Count | Should -Be 0
     }
