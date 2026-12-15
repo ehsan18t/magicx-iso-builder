@@ -366,13 +366,55 @@ function Test-JsonSchema {
     return @(Get-JsonSchemaViolation -Data $normalisedData -Schema $normalisedSchema -Path $Path -Root $normalisedSchema)
 }
 
+function Assert-UniqueJsonObject {
+    param([string] $Raw)
+    if (-not $Raw.TrimStart().StartsWith('{')) { throw 'Expected a JSON object at the root.' }
+
+    # Windows PowerShell and modern PowerShell accept different JSON extensions.
+    # Check standard lexical tokens and detect duplicate keys before conversion
+    # loses them. ConvertFrom-Json still owns the actual structure and data types.
+    $scopes = [Collections.Generic.Stack[object]]::new()
+    $keySuffix = [regex]'\G[ \t\r\n]*:'
+    $trailingComma = [regex]'\G[ \t\r\n]*[}\]]'
+    $lex = '[{}\[\],:]|"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9A-Fa-f]{4}))*"|(?:true|false|null|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)(?=$|[ \t\r\n,}\]])'
+    $end = 0
+    $nameEnd = -1
+    foreach ($token in [regex]::Matches($Raw, $lex)) {
+        if ($Raw.Substring($end, $token.Index - $end) -match '[^ \t\r\n]') { throw 'Expected standard JSON tokens.' }
+        $end = $token.Index + $token.Length
+        $value = $token.Value
+        if ($value -eq '{') {
+            $scopes.Push([Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase))
+        }
+        elseif ($value -eq '[') { $scopes.Push($false) }
+        elseif ($value -in '}', ']') {
+            if ($scopes.Count) { [void]$scopes.Pop() }
+        }
+        elseif ($value -eq ',' -and $trailingComma.IsMatch($Raw, $end)) { throw 'Trailing JSON comma.' }
+        elseif ($value -eq ':') {
+            if ($nameEnd -lt 0 -or -not $keySuffix.IsMatch($Raw, $nameEnd)) { throw 'Expected a quoted JSON property name.' }
+            $nameEnd = -1
+        }
+        elseif ($value.StartsWith('"') -and $scopes.Count -and
+            $scopes.Peek() -is [Collections.Generic.HashSet[string]] -and $keySuffix.IsMatch($Raw, $end)) {
+            $nameEnd = $end
+            $name = if ($value.Contains('\')) {
+                (ConvertFrom-Json -InputObject ('{"name":' + $value + '}') -ErrorAction Stop).name
+            }
+            else { $value.Substring(1, $value.Length - 2) }
+            if (-not $scopes.Peek().Add($name)) { throw "Duplicate JSON property '$name'." }
+        }
+    }
+    if ($Raw.Substring($end) -match '[^ \t\r\n]') { throw 'Expected standard JSON tokens.' }
+}
+
 function Read-JsonFile {
     <#
     .SYNOPSIS
         Reads a JSON file into nested hashtables, naming the file on a parse failure.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)] [string] $Path)
+    param([Parameter(Mandatory)] [string] $Path, [switch] $RequireUniqueObject)
 
     if (-not (Test-Path -LiteralPath $Path)) {
         throw "JSON file not found: $Path"
@@ -384,6 +426,7 @@ function Read-JsonFile {
     }
 
     try {
+        if ($RequireUniqueObject) { Assert-UniqueJsonObject -Raw $raw }
         $obj = ConvertFrom-Json -InputObject $raw -ErrorAction Stop
     }
     catch {

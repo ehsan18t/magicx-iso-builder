@@ -2,7 +2,7 @@ name: Native Windows safety checks
 
 on:
   push:
-    branches: [safe-repack]
+    branches: [safe-repack, config-contract]
 
 permissions: {}
 
@@ -47,6 +47,9 @@ jobs:
           $env:PSModulePath = $moduleRoot + [IO.Path]::PathSeparator + $env:PSModulePath
           Import-Module (Join-Path $module 'Pester.psd1') -Force
           $names = 'Invoke-Gates', 'RepackEntry', 'RepackPlan', 'IsoMaster', 'IsoVerification'
+          if (Test-Path -LiteralPath 'tests/ConfigPreview.Tests.ps1') {
+            $names += 'BuildConfig', 'Catalog', 'ConfigPreview', 'ImageContent', 'Json'
+          }
           $tests = $names | ForEach-Object { Join-Path 'tests' "$_.Tests.ps1" }
           $run = Invoke-Pester -Path $tests -PassThru -Output Detailed
           if ($run.Result -ne 'Passed' -or $run.PassedCount -le 0 -or $run.SkippedCount -ne 0) {

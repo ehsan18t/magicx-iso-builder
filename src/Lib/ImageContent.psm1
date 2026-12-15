@@ -91,6 +91,11 @@ function Resolve-CapabilityRemovalPlan {
     $alreadyPlanned = @{}
 
     foreach ($entry in @($Entries)) {
+        if ($entry['type'] -eq 'feature') {
+            throw ("Optional feature '{0}' ({1} {2}) is not supported by capability removal." -f
+                $entry['id'], $entry['state'], $entry['name'])
+        }
+
         $pattern = [string]$entry['name']
         $matchedInstalled = $false
 
@@ -162,8 +167,8 @@ function Resolve-LanguageRemovalPlan {
         Decides which language packages leave the image.
 
     .DESCRIPTION
-        Only packages that both look like language packages and carry a readable locale are
-        ever considered. A cumulative update package is not a language pack, and removing one
+        Only installed packages that look like language packages and carry a readable locale
+        are ever considered. A cumulative update package is not a language pack, and removing one
         because its name happened to parse would be unrecoverable.
 
         Re-adding a language later needs the full checkpoint chain plus the target cumulative
@@ -186,6 +191,7 @@ function Resolve-LanguageRemovalPlan {
     foreach ($locale in $keepList) { $keepLookup[([string]$locale).ToLowerInvariant()] = $true }
 
     $remove = @()
+    $keptLanguagePack = $false
 
     foreach ($package in @($Packages)) {
         $name = [string]$package.PackageName
@@ -195,13 +201,24 @@ function Resolve-LanguageRemovalPlan {
 
         $language = Get-PackageLanguage -PackageName $name
         if ([string]::IsNullOrEmpty($language)) { continue }
-        if ($keepLookup.ContainsKey($language.ToLowerInvariant())) { continue }
+        $state = ([pscustomobject]$package).PSObject.Properties['PackageState']
+        if (-not $state -or [string]$state.Value -ne 'Installed') { continue }
+
+        if ($keepLookup.ContainsKey($language.ToLowerInvariant())) {
+            # A matching feature (e.g. speech) alone cannot retain a display language.
+            if ($name -match '^Microsoft-Windows-Client-LanguagePack-Package~') { $keptLanguagePack = $true }
+            continue
+        }
 
         $remove += [pscustomobject]@{
             PackageName = $name
             Language    = $language
             Package     = $package
         }
+    }
+
+    if ($remove.Count -gt 0 -and -not $keptLanguagePack) {
+        throw ("No installed client language pack matches languages.keep ({0}); refusing language removal." -f ($keepList -join ', '))
     }
 
     return [pscustomobject]@{

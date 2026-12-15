@@ -255,3 +255,29 @@ Describe 'Read-JsonFile' {
         { Read-JsonFile -Path $p } | Should -Throw -ExpectedMessage '*bad.json*'
     }
 }
+
+Describe 'Object-only config and catalog JSON' {
+    It 'rejects <what> before accepting a lossy object' -ForEach @(
+        @{ what = 'an array wrapped around the config'; raw = '[{"keep":["safe"]}]'; message = '*object at the root*' }
+        @{ what = 'a repeated key'; raw = '{"catalog":{"exclude":["one"],"exclude":[]}}'; message = '*Duplicate JSON property*' }
+        @{ what = 'an escaped equivalent key'; raw = '{"catalog":{"exclude":["one"],"exclu\u0064e":[]}}'; message = '*Duplicate JSON property*' }
+        @{ what = 'a case-only alternate key'; raw = '{"catalog":{"exclude":["one"],"Exclude":[]}}'; message = '*Duplicate JSON property*' }
+        @{ what = 'a comment hiding duplicate keys'; raw = '{"keep":1, /*[*/"keep":2}'; message = '*standard JSON tokens*' }
+        @{ what = 'single-quoted names'; raw = "{'keep':1,'keep':2}"; message = '*standard JSON tokens*' }
+        @{ what = 'an unquoted name'; raw = '{keep:1}'; message = '*standard JSON tokens*' }
+        @{ what = 'a nonfinite number'; raw = '{"space":NaN}'; message = '*standard JSON tokens*' }
+        @{ what = 'a trailing comma'; raw = '{"catalog":1,}'; message = '*Trailing JSON comma*' }
+    ) {
+        $file = Join-Path $TestDrive 'invalid.json'
+        Set-Content -LiteralPath $file -Value $raw
+        { Read-JsonFile -Path $file -RequireUniqueObject } | Should -Throw $message
+    }
+
+    It 'permits the same key in separate object scopes and ignores JSON-like string content' {
+        $file = Join-Path $TestDrive 'valid.json'
+        Set-Content -LiteralPath $file -Value '{"row":[{"id":1,"notes":"{\"id\": 3}"},{"id":2}]}'
+        $r = Read-JsonFile -Path $file -RequireUniqueObject
+        $r.row[0].id | Should -Be 1
+        $r.row[1].id | Should -Be 2
+    }
+}

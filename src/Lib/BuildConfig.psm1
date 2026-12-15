@@ -86,20 +86,25 @@ function Merge-ConfigDefault {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [hashtable] $Target,
-        [Parameter(Mandatory)] [hashtable] $Defaults
+        [Parameter(Mandatory)] [hashtable] $Defaults,
+        [Collections.Generic.List[string]] $DefaultedKeys,
+        [string] $Prefix = ''
     )
 
     foreach ($key in $Defaults.Keys) {
         $default = $Defaults[$key]
+        $keyPath = "$Prefix$key"
 
         # Contains, not truthiness: an explicit $false or 0 in the config is a decision.
         if (-not $Target.Contains($key)) {
             $Target[$key] = $default
+            if ($null -ne $DefaultedKeys) { $DefaultedKeys.Add($keyPath) }
             continue
         }
 
         if ($default -is [hashtable] -and $Target[$key] -is [System.Collections.IDictionary]) {
-            Merge-ConfigDefault -Target $Target[$key] -Defaults $default
+            Merge-ConfigDefault -Target $Target[$key] -Defaults $default `
+                -DefaultedKeys $DefaultedKeys -Prefix "$keyPath."
         }
     }
 }
@@ -113,14 +118,15 @@ function Import-BuildConfig {
     [OutputType([hashtable])]
     param(
         [Parameter(Mandatory)] [string] $Path,
-        [Parameter(Mandatory)] [string] $SchemaPath
+        [Parameter(Mandatory)] [string] $SchemaPath,
+        [Collections.Generic.List[string]] $DefaultedKeys
     )
 
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
         throw "Build config not found: $Path"
     }
 
-    $config = Read-JsonFile -Path $Path
+    $config = Read-JsonFile -Path $Path -RequireUniqueObject
     $schema = Read-JsonFile -Path $SchemaPath
 
     $violations = @(Test-JsonSchema -Data $config -Schema $schema)
@@ -131,7 +137,7 @@ function Import-BuildConfig {
             ($shown -join "`n  ") + $more)
     }
 
-    Merge-ConfigDefault -Target $config -Defaults (Get-BuildConfigDefault)
+    Merge-ConfigDefault -Target $config -Defaults (Get-BuildConfigDefault) -DefaultedKeys $DefaultedKeys
     return $config
 }
 
@@ -151,10 +157,16 @@ function Resolve-BuildPath {
         [Parameter(Mandatory)] [string] $BaseDirectory
     )
 
-    if ([System.IO.Path]::IsPathRooted($Path)) { return $Path }
+    if ($Path -match '^[A-Za-z]:(?![\\/])' -or $Path -match '^\\(?!\\)' -or
+        ([IO.Path]::DirectorySeparatorChar -eq '\' -and $Path -match '^/(?!/)')) {
+        throw "Use a fully qualified or config-relative path, not a drive-relative path: $Path"
+    }
+    if ([IO.Path]::IsPathRooted($Path) -or $Path -match '^[A-Za-z]:[\\/]|^\\\\') { return $Path }
 
-    # GetFullPath normalises the ".\" away, so the result compares equal to a plain join.
-    return [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($BaseDirectory, $Path))
+    # The format is Windows-oriented, even when only reading it on another OS.
+    # A Windows-style relative path is always relative to the config file.
+    $relativePath = $Path.Replace('\', [string][IO.Path]::DirectorySeparatorChar)
+    return [IO.Path]::GetFullPath([IO.Path]::Combine($BaseDirectory, $relativePath))
 }
 
 function Resolve-BuildConfigPath {
@@ -204,6 +216,10 @@ function Import-CatalogProfile {
         [Parameter(Mandatory)] [string] $Name
     )
 
+    if ($Name -notmatch '\A[A-Za-z0-9][A-Za-z0-9_.-]*\z') {
+        throw 'catalog.profile must be a file stem without any directory segments.'
+    }
+
     $available = @()
     if (Test-Path -LiteralPath $ProfilesDirectory -PathType Container) {
         $available = @(Get-ChildItem -LiteralPath $ProfilesDirectory -Filter '*.json' -File |
@@ -216,27 +232,38 @@ function Import-CatalogProfile {
         throw "Catalog profile '$Name' not found in '$ProfilesDirectory'. Available profiles: $list."
     }
 
-    $doc = Read-JsonFile -Path $path
+    $doc = Read-JsonFile -Path $path -RequireUniqueObject
 
-    $tiers = @()
-    if ($doc.Contains('tiers') -and $null -ne $doc['tiers']) { $tiers = @($doc['tiers']) }
-    if ($tiers.Count -eq 0) {
-        throw ("Catalog profile '$Name' selects no tiers, so it would apply nothing at all. " +
-            "Give it at least one of: safe, moderate, aggressive.")
+    if ($doc -isnot [System.Collections.IDictionary]) { throw 'Catalog profile must contain a JSON object.' }
+    foreach ($key in $doc.Keys) {
+        if ($key -notin 'name', 'description', 'tiers', 'include', 'exclude') {
+            throw "Unknown catalog profile property '$key'."
+        }
     }
-
-    $include = @()
-    if ($doc.Contains('include') -and $null -ne $doc['include']) { $include = @($doc['include']) }
-
-    $exclude = @()
-    if ($doc.Contains('exclude') -and $null -ne $doc['exclude']) { $exclude = @($doc['exclude']) }
+    if ($doc.Contains('name') -and ($doc['name'] -isnot [string] -or $doc['name'] -ine $Name)) {
+        throw 'Catalog profile name must match its file stem.'
+    }
+    if ($doc.Contains('description') -and $doc['description'] -isnot [string]) {
+        throw 'Catalog profile description must be a string.'
+    }
+    if (-not $doc.Contains('tiers')) { throw 'Catalog profile must provide a tiers array.' }
+    foreach ($key in 'tiers', 'include', 'exclude') {
+        if (-not $doc.Contains($key)) { continue }
+        if ($doc[$key] -isnot [System.Collections.IList]) { throw "Catalog profile $key must be an array." }
+        foreach ($item in $doc[$key]) {
+            if ($item -isnot [string]) { throw "Catalog profile $key entries must be strings." }
+        }
+    }
+    $tiers = @($doc['tiers'])
+    $include = if ($doc.Contains('include')) { @($doc['include']) } else { @() }
+    $exclude = if ($doc.Contains('exclude')) { @($doc['exclude']) } else { @() }
 
     return [pscustomobject]@{
         Name        = $Name
         Description = if ($doc.Contains('description')) { [string]$doc['description'] } else { '' }
         Tiers       = [string[]]$tiers
-        Include     = [string[]]$include
-        Exclude     = [string[]]$exclude
+        Include     = [string[]]@($include | Where-Object { $null -ne $_ })
+        Exclude     = [string[]]@($exclude | Where-Object { $null -ne $_ })
         Path        = $path
     }
 }

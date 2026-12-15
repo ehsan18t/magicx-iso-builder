@@ -93,7 +93,7 @@ function Import-Catalog {
     $seen = @{}
 
     foreach ($file in (Get-ChildItem -LiteralPath $Directory -Filter '*.json' -File | Sort-Object Name)) {
-        $doc = Read-JsonFile -Path $file.FullName
+        $doc = Read-JsonFile -Path $file.FullName -RequireUniqueObject
 
         $violations = @(Test-JsonSchema -Data $doc -Schema $schema)
         if ($violations.Count -gt 0) {
@@ -169,6 +169,100 @@ function Test-EntryAppliesToImage {
     return $true
 }
 
+function Get-CatalogOverrides {
+    param([hashtable] $Known, [string] $Scope, [string[]] $Include, [string[]] $Exclude)
+
+    $overrides = @{}
+    foreach ($action in 'include', 'exclude') {
+        $ids = if ($action -eq 'include') { $Include } else { $Exclude }
+        foreach ($id in $ids) {
+            if (-not $Known.ContainsKey($id)) {
+                throw "Unknown catalog id '$id' in $Scope.$action."
+            }
+            if ($overrides[$id] -eq $action) {
+                throw "Duplicate catalog id '$id' in $Scope.$action."
+            }
+            if ($overrides.ContainsKey($id)) {
+                throw "Conflicting catalog id '$id' in both $Scope.include and $Scope.exclude."
+            }
+            $overrides[$id] = $action
+        }
+    }
+    return $overrides
+}
+
+function Resolve-CatalogSelection {
+    <#
+    .SYNOPSIS
+        Validates the requested choices and previews them in catalog order, without an image.
+
+    .DESCRIPTION
+        Explicit config choices override profile choices, which override tier membership.
+        Both scopes must be internally consistent, even where one overrides the other.
+        Selected entries are requests only. Phase, build and edition still have to match
+        when Select-CatalogEntries receives the effective Include and Exclude lists.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Entries,
+        [Parameter(Mandatory)] [Alias('Profile')] $CatalogProfile,
+        [string[]] $Include = @(),
+        [string[]] $Exclude = @()
+    )
+
+    $tiers = @{}
+    foreach ($tier in $CatalogProfile.Tiers) {
+        if ($tier -notin 'safe', 'moderate', 'aggressive') { throw "Unknown profile tier '$tier'." }
+        if ($tiers.ContainsKey($tier)) { throw "Duplicate profile tier '$tier'." }
+        $tiers[$tier] = $true
+    }
+
+    $known = @{}
+    foreach ($entry in $Entries) {
+        if ($known.ContainsKey($entry.id)) { throw "Duplicate catalog entry id '$($entry.id)'." }
+        $known[$entry.id] = $true
+    }
+    $defaults = Get-CatalogOverrides $known 'profile' $CatalogProfile.Include $CatalogProfile.Exclude
+    $config = Get-CatalogOverrides $known 'catalog' $Include $Exclude
+
+    $explicit = @{ include = New-Object 'System.Collections.Generic.List[string]'
+                   exclude = New-Object 'System.Collections.Generic.List[string]' }
+    $selected = New-Object System.Collections.Generic.List[object]
+    $decisions = foreach ($entry in $Entries) {
+        $id = $entry.id
+        $action = $defaults[$id]
+        $reason = "profile.$action"
+        if ($config.ContainsKey($id)) {
+            $action = $config[$id]
+            $reason = "catalog.$action"
+            if ($defaults.ContainsKey($id) -and $defaults[$id] -ne $action) {
+                $reason += " overrides profile.$($defaults[$id])"
+            }
+        }
+        if ($action) {
+            $explicit[$action].Add($id)
+            $requested = $action -eq 'include'
+        } else {
+            $requested = $tiers.ContainsKey($entry.tier)
+            $reason = if ($requested) { "Profile includes tier '$($entry.tier)'" }
+                      else { "Profile omits tier '$($entry.tier)'" }
+        }
+        if ($requested) { $selected.Add($entry) }
+        [pscustomobject]@{
+            Id = $id; Type = $entry.type; Tier = $entry.tier; Phase = $entry.phase
+            Selected = $requested; Reason = $reason; Applicability = 'unverified'
+        }
+    }
+
+    return [pscustomobject]@{
+        Decisions = @($decisions)
+        Selected  = $selected.ToArray()
+        Include   = $explicit.include.ToArray()
+        Exclude   = $explicit.exclude.ToArray()
+    }
+}
+
 function Select-CatalogEntries {
     <#
     .SYNOPSIS
@@ -219,6 +313,7 @@ function Select-CatalogEntries {
 
 Export-ModuleMember -Function @(
     'Import-Catalog',
+    'Resolve-CatalogSelection',
     'Select-CatalogEntries',
     'Get-ProtectedServiceName',
     'Test-ProtectedService',
