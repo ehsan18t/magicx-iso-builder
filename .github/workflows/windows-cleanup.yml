@@ -54,7 +54,7 @@ jobs:
           $env:PSModulePath = $moduleRoot + [IO.Path]::PathSeparator + $env:PSModulePath
           Import-Module (Join-Path $module 'Pester.psd1') -Force
           $tests = @(Get-ChildItem -LiteralPath '.\tests\cleanup' -Filter '*.Tests.ps1' -File)
-          foreach ($name in 'IsoMaster', 'IsoVerification', 'Export-CleanPro') {
+          foreach ($name in 'IsoMaster', 'IsoVerification', 'Export-CleanPro', 'CleanupImage') {
             if ("$name.Tests.ps1" -notin $tests.Name) { throw "Missing required fixture: $name" }
           }
           $run = Invoke-Pester -Path $tests.FullName -PassThru -Output Detailed
